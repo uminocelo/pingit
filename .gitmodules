@@ -1,0 +1,6 @@
+[submodule "pingo-tamagotchi"]
+	path = pingo-tamagotchi
+	url = ../pingo-tamagotchi
+[submodule "pingo-skyrunner"]
+	path = pingo-skyrunner
+	url = ../pingo-skyrunner

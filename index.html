@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pingo · Home</title>
+<style>
+:root{--ink:#18162c;--panel:#292540;--mint:#85f5d5;--cream:#fff6e3;--line:#514a73}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink) radial-gradient(var(--panel) 1px,transparent 1px) 0 0/18px 18px;color:var(--cream);font:16px/1.5 monospace}
+main{max-width:880px;margin:6vh auto;padding:20px}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:16px}
+header{margin-bottom:20px;flex-wrap:wrap}
+strong{font:bold 32px monospace;letter-spacing:2px;color:var(--mint)}
+article, a{background:var(--panel);border:2px solid var(--line);border-radius:16px;box-shadow:0 6px #100f20;overflow:hidden}
+article{display:grid;grid-template-columns:58% 1fr}
+img{width:100%;height:100%;object-fit:cover;background:linear-gradient(#72cffa,#ffd5db)}
+section,a{padding:24px}
+h1,h2{font:900 30px Arial,sans-serif;letter-spacing:-1px;margin:4px 0 10px}
+small,b{color:var(--mint);overflow-wrap:anywhere}
+progress{accent-color:var(--mint);width:100%}
+nav{margin-top:24px;align-items:stretch}
+a{flex:1;text-decoration:none;color:inherit}
+a:hover,a:focus-visible{border-color:var(--mint)}
+a b{float:right;font-size:24px}
+h2{font-size:24px}
+iframe{display:block;border:0;width:100%;height:calc(100dvh - 52px)}
+button{background:var(--ink);color:var(--mint);font:bold 16px monospace;border:none;cursor:pointer;padding:0 20px;height:52px}
+[hidden]{display:none}
+@media(max-width:680px){main{margin:0 auto;padding:16px}article,nav{display:grid;grid-template-columns:100%}section,a{padding:16px}img{height:auto}}
+</style>
+<main>
+<header><strong>✦ PINGO</strong><span>GAME HUB</span></header>
+<article>
+<img src="home.svg" alt="Pingo on a floating island">
+<section aria-live="polite">
+<small id="profile">Loading profile…</small>
+<h1 id="level">Pingo</h1>
+<div id="xp"></div>
+<progress aria-label="XP toward next level" max="5" value="0"></progress>
+<p id="inventory"></p>
+</section>
+</article>
+<nav>
+<a href="#tamagotchi"><b>↗</b><small>01 / CARE</small><h2>Tamagotchi</h2>Feed, play and sync GitHub activity for snacks.</a>
+<a href="#skyrunner"><b>↗</b><small>02 / ARCADE</small><h2>Skyrunner</h2>Climb the islands.<br><span id="record"></span></a>
+</nav>
+</main>
+<div id="game" hidden><button onclick="location.hash=''">← Pingo home</button></div>
+<script src="pingo-tamagotchi/game.js"></script>
+<script src="hub.js"></script>
+</html>

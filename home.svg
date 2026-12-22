@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 175" aria-label="Pingo on a floating grassy island" role="img">
+<defs><path id="cloud" d="M0 0v-6h8v-6h8v-6h16v6h6v6h10V0z"/></defs>
+<g fill="#fff8e8"><use href="#cloud" x="26" y="68"/><use href="#cloud" x="235" y="50"/><use href="#cloud" x="300" y="98"/></g>
+<path fill="#aaa1df" d="M0 140l53-49 42 40 73-45 56 46 52-51 44 37v57H0z"/>
+<path fill="#807cca" d="M0 122l75 38 58-24 67 16 66-32 54 25v30H0z"/>
+<path fill="#573f71" d="M63 124h194v12h-13v10h-23v9h-40v8h-47v-8h-30v-8H80v-10H63z"/>
+<path fill="#95e484" stroke="#292344" stroke-width="2" d="M60 117h200v12h-14v5h-15v-5H100v6H89v-6H60z"/>
+<path stroke="#fff7a6" stroke-width="4" d="M82 110h5m132-8h5m9 8h5"/>
+<ellipse cx="160" cy="120" rx="38" ry="4" fill="#459785"/>
+<g transform="translate(112 48) scale(3)"><g id="pet">
+<path fill="#22c7c7" stroke="#191532" stroke-width="2" d="M5 4h3v3h3v3h10V7h3V4h3v10h2v6h-3v2h-3v2h-4v-2h-6v2H9v-2H6v-2H3v-6h2z"/>
+<path fill="#191532" d="M8 13h16v6H8z"/><path fill="white" d="M11 14h2v3h-2zM19 14h2v3h-2z"/>
+</g></g></svg>
