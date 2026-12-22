@@ -1,3 +1,11 @@
+import { createSharing } from "./sharing.mjs";
+import { createSync } from "./sync.mjs";
+import { createAtlas } from "./evolution/atlas.mjs";
+import { catalog, publicDataClient, languageCount } from "./public-data.mjs";
+const atlas = createAtlas(catalog);
+const standardRoute = atlas.route(["Erlang", "Elixir", "Gleam"]);
+const publicData = publicDataClient(process.env.GITHUB_DATA_TOKEN);
+import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -12,11 +20,31 @@ if (protocol !== "https:" && !["localhost", "127.0.0.1"].includes(hostname))
 const callback = origin + "/auth/callback";
 const enabled = Boolean(id && secret);
 const random = () => randomBytes(32).toString("base64url");
-const sessions = new Map();
-setInterval(() => {
-  for (const [key, s] of sessions)
-    if (s.until < Date.now()) sessions.delete(key);
-}, 60000).unref();
+
+const db = new DatabaseSync(process.env.DB_PATH || "pingit.sqlite");
+const sync = createSync(db, publicData);
+const sharing = createSharing(db, sync, origin);
+if (import.meta.main)
+  setInterval(
+    () =>
+      sync
+        .tick()
+        .then((result) => {
+          if (result)
+            console.info(JSON.stringify({ event: "github-sync", ...result }));
+        })
+        .catch(() => console.error("Sync queue unavailable")),
+    1000,
+  ).unref();
+const digest = (value) =>
+  createHash("sha256")
+    .update(value || "")
+    .digest("hex");
+const remove = db.prepare("DELETE FROM sessions WHERE hash=?");
+const cleanup = db.prepare("DELETE FROM sessions WHERE expires<=?");
+cleanup.run(Date.now());
+setInterval(() => cleanup.run(Date.now()), 60000).unref();
+const welcome = readFileSync(new URL("login.html", import.meta.url), "utf8");
 const files = new Map();
 function add(dir, names) {
   for (const file of names.split(" ")) {
@@ -24,9 +52,30 @@ function add(dir, names) {
     files.set(path, readFileSync(new URL("." + path, import.meta.url)));
   }
 }
-add("/", "index.html menu.css menu.js hub.js");
+add(
+  "/",
+  "index.html menu.css menu.js sprite.js reveal.js journal.js world.js badges.js publish.js hub.js",
+);
 add("/pingo-tamagotchi/", "index.html style.css game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css game.js physics.js");
+const failures = new Map(
+  Object.entries({
+    cookie:
+      "The sign-in cookie was missing or expired. Allow cookies for Pingit and start again.",
+    state: "This sign-in was replaced. Start again in one tab.",
+    denied: "GitHub authorization was canceled.",
+    code: "GitHub did not return an authorization code. Start again.",
+    incorrect_client_credentials:
+      "GitHub rejected the OAuth app credentials. Check Pingit’s client ID and secret.",
+    redirect_uri_mismatch:
+      "GitHub rejected the redirect URI. Check the OAuth app callback URL.",
+    bad_verification_code:
+      "GitHub rejected the one-time code. Start a fresh sign-in.",
+    token: "Pingit could not exchange the code with GitHub.",
+    profile: "Pingit could not load your GitHub profile.",
+    save: "Pingit could not save your session.",
+  }),
+);
 async function github(url, options) {
   const r = await fetch(url, {
     ...options,
@@ -34,116 +83,347 @@ async function github(url, options) {
     signal: AbortSignal.timeout(10000),
     headers: { Accept: "application/json", ...options.headers },
   });
-  if (!r.ok) throw Error();
+  if (!r.ok) throw Error("HTTP " + r.status);
   return r.json();
 }
-createServer(async (req, res) => {
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Referrer-Policy", "no-referrer");
-  res.setHeader(
-    "Content-Security-Policy",
-    "frame-ancestors 'self'; base-uri 'none'; object-src 'none'",
-  );
-  const send = (status, data = "", type = "text/plain") => {
-    res.writeHead(status, { "Content-Type": type + "; charset=utf-8" });
-    res.end(data);
-  };
-  const redirect = (url) => {
-    res.setHeader("Location", url);
-    send(303);
-  };
-  const key = req.headers.cookie?.match(/(?:^|; *)pingo_sid=([\w-]+)/)?.[1];
-  const session = sessions.get(key);
-  const valid = session?.until > Date.now();
-  function replace(data, seconds) {
-    sessions.delete(key);
-    const token = random();
-    if (seconds)
-      sessions.set(token, { ...data, until: Date.now() + seconds * 1000 });
+export function createPingitServer() {
+  return createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
     res.setHeader(
-      "Set-Cookie",
-      "pingo_sid=" +
-        token +
-        "; HttpOnly; Path=/; SameSite=Lax; Max-Age=" +
-        seconds +
-        (protocol === "https:" ? "; Secure" : ""),
+      "Content-Security-Policy",
+      "frame-ancestors 'self'; base-uri 'none'; object-src 'none'",
     );
-  }
-  try {
-    const url = new URL(req.url, origin);
-    const path = url.pathname === "/" ? "/index.html" : url.pathname;
-    if (req.method === "POST" && path === "/auth/logout") {
-      if (req.headers.origin !== origin) return send(403);
-      replace({}, 0);
-      return send(204);
-    }
-    if (req.method !== "GET") return send(405);
-    if (files.has(path))
-      return send(
-        200,
-        files.get(path),
-        { html: "text/html", css: "text/css", js: "text/javascript" }[
-          path.split(".").pop()
-        ],
-      );
-    if (path === "/api/session")
-      return send(
-        200,
-        JSON.stringify({ enabled, user: (valid && session.user) || null }),
-        "application/json",
-      );
-    if (!enabled) return send(404);
-    if (path === "/auth/login") {
-      if (sessions.size >= 10000) return send(503, "Try later");
-      const state = random(),
-        verifier = random();
-      replace({ state, verifier }, 600);
-      return redirect(
-        "https://github.com/login/oauth/authorize?" +
-          new URLSearchParams({
-            client_id: id,
-            redirect_uri: callback,
-            state,
-            code_challenge_method: "S256",
-            code_challenge: createHash("sha256")
-              .update(verifier)
-              .digest("base64url"),
-          }),
-      );
-    }
-    if (path === "/auth/callback") {
-      const code = url.searchParams.get("code");
-      if (
-        !valid ||
-        !session.verifier ||
-        session.state !== url.searchParams.get("state") ||
-        !code
+    const send = (status, data = "", type = "text/plain") => {
+      res.writeHead(status, { "Content-Type": type + "; charset=utf-8" });
+      res.end(data);
+    };
+    const redirect = (url) => {
+      res.setHeader("Location", url);
+      send(303);
+    };
+    const key = req.headers.cookie?.match(/(?:^|; *)pingo_sid=([\w-]+)/)?.[1];
+    const session = db
+      .prepare(
+        "SELECT state,verifier,expires AS until,profile,login FROM sessions LEFT JOIN profiles ON profile=profiles.id WHERE hash=?",
       )
-        return redirect("/?login=failed");
-      sessions.delete(key);
-      const token = await github(
-        "https://github.com/login/oauth/access_token",
-        {
-          method: "POST",
-          body: new URLSearchParams({
-            client_id: id,
-            client_secret: secret,
-            code,
-            redirect_uri: callback,
-            code_verifier: session.verifier,
-          }),
-        },
-      );
-      if (!token.access_token) throw Error();
-      const user = await github("https://api.github.com/user", {
-        headers: { Authorization: "Bearer " + token.access_token },
-      });
-      if (!user.login || !user.id) throw Error();
-      replace({ user: { id: user.id, login: user.login } }, 86400);
-      return redirect("/");
+      .get(digest(key));
+    if (session?.profile) {
+      const [kind, value] = session.profile.split(":");
+      session.user = {
+        login: session.login,
+        saveKey: session.profile,
+        verified: kind === "github",
+        id: kind === "github" ? Number(value) : null,
+      };
     }
-    send(404);
-  } catch {
-    redirect("/?login=failed");
-  }
-}).listen(3000);
+    const valid = session?.until > Date.now();
+    function replace(data, seconds) {
+      remove.run(digest(key));
+      const token = random();
+      if (seconds) {
+        let profile = null;
+        if (data.user) {
+          profile = data.user.id
+            ? "github:" + data.user.id
+            : "nickname:" + data.user.login;
+          db.prepare(
+            "INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET login=excluded.login",
+          ).run(profile, data.user.login);
+        }
+        db.prepare("INSERT INTO sessions VALUES(?,?,?,?,?)").run(
+          digest(token),
+          profile,
+          data.state || null,
+          data.verifier || null,
+          Date.now() + seconds * 1000,
+        );
+      }
+      res.setHeader(
+        "Set-Cookie",
+        "pingo_sid=" +
+          token +
+          "; HttpOnly; Path=/; SameSite=Lax; Max-Age=" +
+          seconds +
+          (protocol === "https:" ? "; Secure" : ""),
+      );
+    }
+    let stage = "cookie";
+    function fail(reason, err) {
+      console.warn(
+        "OAuth callback failed:",
+        reason,
+        err?.message?.match(/^HTTP [0-9]{3}$/)?.[0] || "",
+      );
+      return redirect("/?login=" + reason);
+    }
+    try {
+      const url = new URL(req.url, origin);
+      const path = url.pathname === "/" ? "/index.html" : url.pathname;
+      if (path === "/api/sharing" || path.startsWith("/p/")) {
+        return sharing(req, res, url, valid ? session : null, send);
+      }
+      if (path === "/api/pinmon/reveal") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin || !session.user.verified)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        return send(
+          sync.acknowledgeReveal(session.profile, url.searchParams.get("stage"))
+            ? 204
+            : 400,
+        );
+      }
+      if (path === "/api/atlas/postcard") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin || !session.user.verified)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        const answers = url.searchParams.getAll("answer");
+        if (
+          !standardRoute ||
+          answers.length !== standardRoute.length ||
+          !standardRoute.every((stop, i) =>
+            stop.challenge.answers.includes(answers[i]),
+          )
+        )
+          return send(400);
+        const result = db
+          .prepare(
+            "INSERT INTO unlocks(profile,reward,unlocked_at) VALUES(?, 'first-route', ?) ON CONFLICT(profile,reward) DO NOTHING",
+          )
+          .run(session.profile, Date.now());
+        return send(result.changes ? 201 : 204);
+      }
+      if (path === "/api/atlas") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "GET") return send(405);
+        if (url.searchParams.has("regions"))
+          return send(
+            200,
+            JSON.stringify(atlas.destinations),
+            "application/json",
+          );
+        const label = url.searchParams.get("language");
+        const result = label === null ? standardRoute : atlas.lookup(label);
+        return result
+          ? send(200, JSON.stringify(result), "application/json")
+          : send(404);
+      }
+      if (path === "/api/pinmon" || path === "/api/pinmon/refresh") {
+        if (!valid || !session.user) return send(401);
+        const refresh = path === "/api/pinmon/refresh";
+        if (req.method !== (refresh ? "POST" : "GET")) return send(405);
+        if (refresh) {
+          if (req.headers.origin !== origin) return send(403);
+          sync.schedule(session.profile, true);
+        }
+        const result = sync.pinmon(session.profile);
+        const pending = ["queued", "syncing", "waiting"].includes(result.state);
+        return send(
+          refresh && pending ? 202 : 200,
+          JSON.stringify(result),
+          "application/json",
+        );
+      }
+      if (path === "/api/evolution" || path === "/api/evolution/refresh") {
+        if (!valid || !session.user) return send(401);
+        if (req.method === "GET" && path === "/api/evolution")
+          return send(
+            200,
+            JSON.stringify(sync.status(session.profile)),
+            "application/json",
+          );
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin) return send(403);
+        const result = sync.schedule(
+          session.profile,
+          path === "/api/evolution/refresh",
+        );
+        return send(
+          ["queued", "syncing", "waiting"].includes(result.state) ? 202 : 200,
+          JSON.stringify(result),
+          "application/json",
+        );
+      }
+      if (req.method === "POST" && path === "/auth/logout") {
+        if (req.headers.origin !== origin) return send(403);
+        replace({}, 0);
+        return send(204);
+      }
+      function gate(error = "") {
+        res.setHeader("Referrer-Policy", "same-origin");
+        return send(
+          200,
+          welcome
+            .replace(
+              "<!--error-->",
+              error ? '<p role="alert">' + error + "</p>" : "",
+            )
+            .replace(
+              "<!--oauth-->",
+              enabled
+                ? '<a href="/auth/login">Sign in with GitHub</a><hr>'
+                : "",
+            ),
+          "text/html",
+        );
+      }
+      if (req.method === "POST" && path === "/auth/nickname") {
+        if (req.headers.origin !== origin) return send(403);
+        if (
+          !req.headers["content-type"]?.startsWith(
+            "application/x-www-form-urlencoded",
+          )
+        )
+          return send(415);
+        let body = "";
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 512) return send(413);
+        }
+        const login = (new URLSearchParams(body).get("login") || "")
+          .trim()
+          .replace(/^@/, "")
+          .toLowerCase();
+        if (!/^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/.test(login))
+          return gate(
+            "Enter a GitHub username with up to 39 letters, numbers or single internal hyphens.",
+          );
+        replace({ user: { login } }, 30 * 86400);
+        sync.schedule("nickname:" + login);
+        return redirect("/");
+      }
+      if (req.method !== "GET") return send(405);
+      if (files.has(path) && !(valid && session.user)) {
+        if (path === "/index.html")
+          return gate(
+            url.searchParams.has("login")
+              ? failures.get(url.searchParams.get("login")) ||
+                  "GitHub sign-in failed. Please try again."
+              : "",
+          );
+        return send(401);
+      }
+      if (
+        path === "/pingo-tamagotchi/app.js" ||
+        path === "/pingo-skyrunner/game.js"
+      )
+        return send(
+          200,
+          "if(window.parent!==window) window.pingitProfile=" +
+            JSON.stringify({
+              login: session.user.login.toLowerCase(),
+              saveKey: session.user.saveKey,
+            }) +
+            ";\n" +
+            files.get(path),
+          "text/javascript",
+        );
+      if (files.has(path))
+        return send(
+          200,
+          files.get(path),
+          { html: "text/html", css: "text/css", js: "text/javascript" }[
+            path.split(".").pop()
+          ],
+        );
+      if (path === "/api/session")
+        return send(
+          200,
+          JSON.stringify({
+            enabled,
+            evolution:
+              valid && session.user
+                ? { configured: publicData.configured, languageCount }
+                : null,
+            user: (valid && session.user) || null,
+          }),
+          "application/json",
+        );
+      if (!enabled) return send(404);
+      if (path === "/auth/login") {
+        // Bind the session cookie to the callback host even when opened via a loopback alias.
+        if (protocol === "http:" && req.headers.host !== new URL(origin).host)
+          return redirect(origin + "/auth/login");
+
+        if (db.prepare("SELECT count(*) AS n FROM sessions").get().n >= 10000)
+          return send(503, "Try later");
+        const state = random(),
+          verifier = random();
+        replace({ state, verifier }, 600);
+        return redirect(
+          "https://github.com/login/oauth/authorize?" +
+            new URLSearchParams({
+              client_id: id,
+              redirect_uri: callback,
+              state,
+              code_challenge_method: "S256",
+              code_challenge: createHash("sha256")
+                .update(verifier)
+                .digest("base64url"),
+            }),
+        );
+      }
+      if (path === "/auth/callback") {
+        const code = url.searchParams.get("code");
+        if (!valid || !session.verifier) return fail("cookie");
+        if (session.state !== url.searchParams.get("state"))
+          return fail("state");
+        const error = url.searchParams.get("error");
+        if (error === "access_denied") return fail("denied");
+        if (error === "redirect_uri_mismatch") return fail(error);
+        if (!code) return fail("code");
+        stage = "token";
+        remove.run(digest(key));
+        const token = await github(
+          "https://github.com/login/oauth/access_token",
+          {
+            method: "POST",
+            body: new URLSearchParams({
+              client_id: id,
+              client_secret: secret,
+              code,
+              redirect_uri: callback,
+              code_verifier: session.verifier,
+            }),
+          },
+        );
+        if (!token.access_token)
+          return fail(
+            [
+              "incorrect_client_credentials",
+              "bad_verification_code",
+              "redirect_uri_mismatch",
+            ].includes(token.error)
+              ? token.error
+              : "token",
+          );
+        stage = "profile";
+        const user = await github("https://api.github.com/user", {
+          headers: { Authorization: "Bearer " + token.access_token },
+        });
+        if (
+          typeof user.login !== "string" ||
+          !user.login ||
+          !Number.isSafeInteger(user.id) ||
+          user.id <= 0
+        )
+          throw Error();
+        stage = "save";
+        replace({ user: { id: user.id, login: user.login } }, 86400);
+        sync.schedule("github:" + user.id);
+        return redirect("/");
+      }
+      send(404);
+    } catch (err) {
+      if (req.url.startsWith("/auth/callback")) return fail(stage, err);
+      send(500, "Unable to open Pingit. Try again.");
+    }
+  });
+}
+if (import.meta.main) createPingitServer().listen(3000);

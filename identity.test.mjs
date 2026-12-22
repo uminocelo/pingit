@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+
+test("GitHub ownership survives rename and restart, isolated from nickname sessions", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pingit-test-"));
+  const http = createServer();
+  http.listen(0, "127.0.0.1");
+  await once(http, "listening");
+  const origin = "http://127.0.0.1:" + http.address().port;
+  Object.assign(process.env, {
+    APP_URL: origin,
+    DB_PATH: join(dir, "test.sqlite"),
+    GITHUB_CLIENT_ID: "fixture",
+    GITHUB_DATA_TOKEN: "",
+    GITHUB_CLIENT_SECRET: "fixture",
+  });
+  const request = global.fetch;
+  t.after(() => {
+    http.close();
+    global.fetch = request;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  let login = "TestUser",
+    challenge;
+  global.fetch = async (url, options) => {
+    if (url === "https://github.com/login/oauth/access_token") {
+      assert.equal(
+        createHash("sha256")
+          .update(options.body.get("code_verifier"))
+          .digest("base64url"),
+        challenge,
+      );
+      return Response.json({ access_token: "fixture-token" });
+    }
+    assert.equal(url, "https://api.github.com/user");
+    return Response.json({ id: 123, login });
+  };
+  async function start(version) {
+    const { createPingitServer } = await import("./server.mjs?test=" + version);
+    http.removeAllListeners("request");
+    http.on("request", createPingitServer().listeners("request")[0]);
+  }
+  await start(1);
+  const get = (path, cookie = "", body) =>
+    request(origin + path, {
+      redirect: "manual",
+      headers: { cookie, origin },
+      ...(body !== undefined ? { method: "POST", body } : {}),
+    });
+  const cookie = (r) => r.headers.get("set-cookie").split(";")[0];
+  const session = async (sid) =>
+    (await (await get("/api/session", sid)).json()).user;
+  async function oauth() {
+    const r = await get("/auth/login");
+    const url = new URL(r.headers.get("location"));
+    assert.equal(
+      url.searchParams.get("redirect_uri"),
+      origin + "/auth/callback",
+    );
+    challenge = url.searchParams.get("code_challenge");
+    const callback =
+      "/auth/callback?code=fixture&state=" + url.searchParams.get("state");
+    const failed = await get(callback + "x", cookie(r));
+    assert.equal(failed.headers.get("location"), "/?login=state");
+    const page = await (await get("/?login=state")).text();
+    assert.match(page, /Sign in with GitHub/);
+    assert(!page.includes("fixture"));
+    const success = await get(callback, cookie(r));
+    assert.equal(success.headers.get("location"), "/");
+    assert.equal(
+      (await get(callback, cookie(r))).headers.get("location"),
+      "/?login=cookie",
+    );
+    return cookie(success);
+  }
+  const verified = await oauth();
+  assert.equal((await get("/api/evolution")).status, 401);
+  assert.equal((await get("/api/evolution/refresh", verified)).status, 405);
+  assert.equal((await get("/api/evolution/refresh", verified, "")).status, 200);
+  assert.equal(
+    (await (await get("/api/evolution", verified)).json()).state,
+    "unavailable",
+  );
+  assert.equal(
+    (
+      await request(origin + "/api/evolution/refresh", {
+        method: "POST",
+        headers: { cookie: verified, origin: "https://example.com" },
+      })
+    ).status,
+    403,
+  );
+  assert.deepEqual(
+    (await (await get("/api/session", verified)).json()).evolution,
+    { configured: false, languageCount: 1689 },
+  );
+  for (const path of ["/public-data.mjs", "/evolution/languages.json", "/.env"])
+    assert.equal((await get(path, verified)).status, 404);
+  assert.deepEqual(await session(verified), {
+    id: 123,
+    login,
+    verified: true,
+    saveKey: "github:123",
+  });
+  const postcard = (
+    cookie,
+    answers = [".erl", ".exs", ".gleam"],
+    profile = "github:123",
+  ) => {
+    const query = new URLSearchParams(
+      answers.map((value) => ["answer", value]),
+    );
+    return request(origin + "/api/atlas/postcard?" + query, {
+      method: "POST",
+      headers: { cookie, origin, "x-pingit-profile": profile },
+    });
+  };
+  assert.equal((await postcard("")).status, 401);
+  assert.equal((await postcard(verified, [".erl"])).status, 400);
+  assert.equal(
+    (await postcard(verified, [".ex", ".erl", ".gleam"])).status,
+    400,
+  );
+  assert.equal((await postcard(verified, undefined, "github:456")).status, 409);
+  assert.equal((await postcard(verified)).status, 201);
+  await start(2);
+  assert.equal((await postcard(verified)).status, 204);
+  const achievements = await (await get("/api/pinmon", verified)).json();
+  assert.deepEqual(
+    achievements.unlocks.map((x) => x.reward),
+    ["first-route"],
+  );
+  assert.equal(achievements.earned, null);
+  assert.equal((await session(verified)).saveKey, "github:123");
+  const nick = cookie(
+    await get("/auth/nickname", "", new URLSearchParams({ login })),
+  );
+  assert.equal((await postcard(nick)).status, 403);
+  assert.equal((await session(nick)).saveKey, "nickname:testuser");
+  assert.equal((await get("/api/atlas")).status, 401);
+  assert.equal((await get("/api/atlas?regions")).status, 401);
+  const regions = await (await get("/api/atlas?regions", nick)).json();
+  assert.equal(regions.length, 1689);
+  assert.ok(
+    regions.find((x) => x.name === "Elixir").regions.includes("Concurrent"),
+  );
+  assert.equal(
+    (await get("/api/atlas?language=missing-xyz", nick)).status,
+    404,
+  );
+  assert.equal(
+    (await (await get("/api/atlas?language=GleamLang", verified)).json()).name,
+    "Gleam",
+  );
+  assert.deepEqual(
+    (await (await get("/api/atlas", nick)).json()).map((stop) => stop.name),
+    ["Erlang", "Elixir", "Gleam"],
+  );
+  for (const path of ["/pingo-tamagotchi/app.js", "/pingo-skyrunner/game.js"]) {
+    assert.equal((await get(path)).status, 401);
+    assert.match(await (await get(path, verified)).text(), /github:123/);
+    assert.match(await (await get(path, nick)).text(), /nickname:testuser/);
+  }
+  login = "NewHandle";
+  const renamed = await oauth();
+  assert.equal((await session(renamed)).saveKey, "github:123");
+  assert.equal((await session(verified)).login, login);
+  await get("/auth/logout", verified, "");
+  assert.equal(await session(verified), null);
+  assert.equal((await session(nick)).verified, false);
+});

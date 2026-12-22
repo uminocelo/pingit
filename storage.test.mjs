@@ -1,0 +1,217 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate, saveSnapshot } from "./storage.mjs";
+
+const id = "github:7",
+  nick = "nickname:sample";
+function legacy(db) {
+  db.exec(`
+ CREATE TABLE profiles(id TEXT PRIMARY KEY,login TEXT NOT NULL);
+ CREATE TABLE sessions(hash TEXT PRIMARY KEY, profile TEXT REFERENCES profiles(id), state TEXT, verifier TEXT, expires INTEGER NOT NULL);
+ CREATE TABLE evolution_cache(profile TEXT PRIMARY KEY REFERENCES profiles(id),
+ snapshot TEXT,synced INTEGER,cooldown INTEGER NOT NULL DEFAULT 0,due INTEGER,attempts INTEGER NOT NULL DEFAULT 0,failure TEXT);
+ INSERT INTO profiles VALUES('github:7','sample'),('nickname:sample','sample');
+ INSERT INTO sessions VALUES('fixture','github:7',NULL,NULL,123456);
+ INSERT INTO evolution_cache VALUES('github:7','{"total":1673.5}',100,200,300,1,'incomplete'),('nickname:sample','{"total":20000}',200,300,NULL,0,NULL);
+ `);
+}
+function inspect(db) {
+  return {
+    pet: db.prepare("SELECT * FROM pinmons").all(),
+    history: db.prepare("SELECT * FROM stage_history ORDER BY rowid").all(),
+    latest: db
+      .prepare("SELECT * FROM public_snapshots WHERE profile=?")
+      .get(id),
+    job: db.prepare("SELECT * FROM evolution_cache WHERE profile=?").get(id),
+  };
+}
+test("migration retains sessions, pending jobs and first awards without upgrading nicknames", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  legacy(db);
+  migrate(db);
+  const state = inspect(db);
+  assert.equal(state.job.due, 300);
+  assert.equal(state.pet.length, 1);
+  assert.equal(state.pet[0].best_half_xp, 3347);
+  assert.deepEqual(
+    state.history.map((x) => x.stage),
+    ["Intern", "Junior"],
+  );
+  assert.equal(
+    db.prepare("SELECT profile FROM sessions WHERE hash='fixture'").get()
+      .profile,
+    id,
+  );
+  saveSnapshot(db, nick, { total: 25000 }, 500);
+  assert.throws(
+    () =>
+      db.prepare("INSERT INTO unlocks VALUES(?,?,?)").run(nick, "medal", 100),
+    /CHECK constraint/,
+  );
+  migrate(db);
+  assert.deepEqual(inspect(db), state);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+test("failed migration restores legacy schema and rejects unsupported future versions", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  legacy(db);
+  db.exec("UPDATE evolution_cache SET snapshot='{}'");
+  assert.throws(() => migrate(db), /Invalid snapshot XP/);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 0);
+  assert.equal(
+    db.prepare("SELECT snapshot FROM evolution_cache").get().snapshot,
+    "{}",
+  );
+  db.exec("PRAGMA user_version=99");
+  assert.throws(() => migrate(db), /future/);
+});
+test("process interruption, reopen, replay, multi-stage promotion and loss of stars", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "pingit-crash-"));
+  const file = join(dir, "test.sqlite");
+  let db = new DatabaseSync(file);
+  t.after(() => {
+    if (db.isOpen) db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  legacy(db);
+  migrate(db);
+  const initial = inspect(db);
+  db.close();
+  // Exit during stage insertion, after the snapshot and best XP have changed.
+  const child = spawnSync(process.execPath, [
+    "--input-type=module",
+    "-e",
+    `
+ import {DatabaseSync} from "node:sqlite"
+ import {saveSnapshot} from "${new URL("./storage.mjs", import.meta.url).href}"
+ const db=new DatabaseSync(process.argv[1])
+ db.function('interrupt',()=>process.exit(42))
+ db.exec("CREATE TEMP TRIGGER stop BEFORE INSERT ON stage_history WHEN NEW.stage='Senior' BEGIN SELECT interrupt(); END")
+ saveSnapshot(db,'github:7',{total:20000},400)
+ `,
+    file,
+  ]);
+  assert.equal(child.status, 42, child.stderr.toString());
+  db = new DatabaseSync(file);
+  migrate(db);
+  assert.deepEqual(inspect(db), initial);
+  saveSnapshot(db, id, { total: 20000 }, 400);
+  const first = inspect(db);
+  assert.equal(first.history.length, 5);
+  assert.equal(first.job.due, null);
+  saveSnapshot(db, id, { total: 20000 }, 400);
+  assert.deepEqual(inspect(db), first);
+  db.exec("UPDATE profiles SET login='renamed' WHERE id='github:7'");
+  saveSnapshot(db, id, { total: 1.5 }, 500);
+  const reduced = inspect(db);
+  assert.equal(JSON.parse(reduced.latest.snapshot).total, 1.5);
+  assert.equal(reduced.pet[0].stage, "Specialist");
+  assert.equal(reduced.pet[0].best_half_xp, 40000);
+  assert.deepEqual(reduced.history, first.history);
+  saveSnapshot(db, id, { total: 20000.5 }, 600);
+  assert.equal(inspect(db).pet[0].best_half_xp, 40001);
+  assert.deepEqual(inspect(db).history, first.history);
+});
+
+test("profile rewards retain their original timestamp across the v3 upgrade", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`
+      PRAGMA user_version=3;
+      CREATE TABLE public_snapshots(profile TEXT PRIMARY KEY,snapshot TEXT,synced INTEGER);
+      INSERT INTO public_snapshots VALUES('github:7','{"stars":100,"hasProfile":true}',1200);
+      CREATE TABLE profiles(id TEXT PRIMARY KEY);
+      INSERT INTO profiles VALUES('github:7');
+      CREATE TABLE pinmons(profile TEXT PRIMARY KEY REFERENCES profiles(id));
+      INSERT INTO pinmons VALUES('github:7');
+      CREATE TABLE unlocks(profile TEXT REFERENCES pinmons(profile),reward TEXT,unlocked_at INTEGER,PRIMARY KEY(profile,reward));
+      INSERT INTO unlocks VALUES('github:7','medal',1234);
+    `);
+    migrate(db);
+    assert.deepEqual(
+      db
+        .prepare("SELECT reward FROM unlocks ORDER BY reward")
+        .all()
+        .map((r) => r.reward),
+      ["medal", "stars-100"],
+    );
+    assert.equal(
+      db
+        .prepare("SELECT unlocked_at FROM unlocks WHERE reward='stars-100'")
+        .get().unlocked_at,
+      1200,
+    );
+    assert.equal(
+      db
+        .prepare(
+          "SELECT unlocked_at FROM unlocks WHERE profile='github:7' AND reward='medal'",
+        )
+        .get().unlocked_at,
+      1234,
+    );
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally {
+    db.close();
+  }
+});
+
+test("verified cosmetics cross exact thresholds once and survive lower snapshots", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    migrate(db);
+    db.exec(
+      "INSERT INTO profiles VALUES('github:27','dev'),('nickname:dev','dev')",
+    );
+    const save = (data, time, profile = "github:27") =>
+      saveSnapshot(db, profile, { total: 0, ...data }, time);
+    const rewards = () =>
+      db
+        .prepare("SELECT reward,unlocked_at FROM unlocks ORDER BY reward")
+        .all()
+        .map((r) => [r.reward, r.unlocked_at]);
+    const below = {
+      stars: 99,
+      hasProfile: true,
+      publicCommits: 999,
+      languages: Array(9).fill({}),
+    };
+    save(below, 1);
+    const full = {
+      ...below,
+      stars: 1000,
+      hasPages: true,
+      hasReadme: true,
+      publicCommits: 1000,
+      languages: Array(10).fill({}),
+    };
+    save(full, 2, "nickname:dev");
+    assert.deepEqual(rewards(), []);
+    save({ ...below, stars: 100 }, 3);
+    save({ ...below, stars: 999 }, 4);
+    assert.deepEqual(rewards(), [["stars-100", 3]]);
+    save(full, 5);
+    save(below, 6);
+    save(full, 7);
+    assert.deepEqual(rewards(), [
+      ["commits-1000", 5],
+      ["languages-10", 5],
+      ["pages", 5],
+      ["readme", 5],
+      ["stars-100", 3],
+      ["stars-1000", 5],
+    ]);
+    assert.equal(
+      db.prepare("SELECT best_half_xp FROM pinmons").get().best_half_xp,
+      0,
+    );
+  } finally {
+    db.close();
+  }
+});

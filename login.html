@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pingit · Welcome</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      color: white;
+      background:
+        radial-gradient(ellipse at 80% 0%, #849aca, transparent 75%),
+        linear-gradient(155deg, #494979, #362958 60%, #673873);
+      font: 16px/1.5 system-ui;
+    }
+    main {
+      width: min(90vw, 370px);
+      padding: 36px 0;
+    }
+    h1 {
+      font-size: 52px;
+      letter-spacing: -3px;
+      margin: 0;
+      text-shadow: 0 0 25px #ffffff50;
+    }
+    p {
+      margin: 4px 0 24px;
+    }
+    input,
+    a,
+    button {
+      font: inherit;
+      width: 100%;
+      border-radius: 12px;
+      padding: 13px 16px;
+      display: block;
+      border: 1px solid #ffffff60;
+      text-decoration: none;
+      color: white;
+      background: #21184055;
+    }
+    a,
+    button {
+      text-align: center;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    a {
+      background: white;
+      color: #332857;
+    }
+    button {
+      margin-top: 16px;
+      background: #756cb8;
+    }
+    input {
+      margin: 6px 0;
+    }
+    small {
+      display: block;
+      color: #eeeaff;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #ffffff40;
+      margin: 24px 0;
+    }
+  </style>
+  <main>
+    <h1>Pingit</h1>
+    <p>Choose a profile to meet your pinmon.</p>
+    <!--error-->
+    <!--oauth-->
+    <form action="/auth/nickname" method="post">
+      <label
+        >GitHub username<input
+          name="login"
+          autocomplete="username"
+          placeholder="@nickname"
+          required
+          maxlength="40"
+          autocapitalize="none"
+          spellcheck="false"
+      /></label>
+      <small
+        >Nickname access is unverified. Game progress stays in this
+        browser.</small
+      >
+      <button>Continue with nickname</button>
+    </form>
+  </main>
+</html>

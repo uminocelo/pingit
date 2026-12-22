@@ -9,7 +9,13 @@
     <header>
       <strong>Pingit</strong>
       <aside>
-        <span id="avatar"></span><span id="level">pinmon</span><time></time>
+        <button
+          id="avatar"
+          aria-label="Preview pinmon"
+          title="Preview pinmon"
+        ></button
+        ><span id="pin" hidden></span><span id="level">pinmon</span
+        ><time></time>
       </aside>
     </header>
     <nav aria-label="Categories"></nav>
@@ -26,10 +32,114 @@
       <button onclick="this.parentNode.close()">Back</button>
     </dialog>
   </main>
+  <dialog id="evolution" aria-labelledby="form-name">
+    <div class="sequence">
+      <div class="emblem" aria-hidden="true"></div>
+      <div class="rank"></div>
+      <h2 id="form-name" aria-live="polite"></h2>
+      <p></p>
+      <button autofocus>Skip</button>
+    </div>
+  </dialog>
+  <dialog id="journal" aria-labelledby="journal-title">
+    <div class="journal-top">
+      <h2 id="journal-title">Evolution</h2>
+      <button id="exit-journal">‹ Back</button>
+    </div>
+    <div class="journal-grid">
+      <div class="identity">
+        <div id="portrait" aria-hidden="true"></div>
+        <div class="summary">
+          <div id="owner"></div>
+          <h3 id="form"></h3>
+          <div id="earned"></div>
+          <progress
+            id="journey"
+            aria-label="Progress through this stage"
+          ></progress>
+          <div id="goal"></div>
+        </div>
+      </div>
+      <div class="inspector">
+        <div id="views" role="tablist" aria-label="Evolution details">
+          <button role="tab" autofocus>XP</button>
+          <button role="tab">Languages</button>
+          <button role="tab">Traits</button>
+          <button role="tab">History</button>
+        </div>
+        <div id="report" tabindex="0" role="tabpanel"></div>
+      </div>
+    </div>
+    <div class="journal-bottom">
+      <div role="status" id="freshness"></div>
+      <button id="update-journal">Refresh now</button>
+    </div>
+  </dialog>
+  <dialog id="publication" aria-labelledby="publish-title">
+    <div class="badge-head">
+      <h2 id="publish-title">Public profile</h2>
+      <button id="dismiss-share">Back</button>
+    </div>
+    <div id="share-content" hidden>
+      <img id="share-preview" alt="Pinmon card preview" />
+      <p id="share-info"></p>
+      <fieldset id="share-fields">
+        <legend>Optional public details</legend>
+        <label><input id="share-handle" type="checkbox" /> GitHub handle</label>
+        <label><input id="share-xp" type="checkbox" /> Earned XP</label>
+      </fieldset>
+      <div id="share-links" hidden>
+        <a target="_blank" rel="noopener noreferrer" id="visit-share"
+          >View public profile ↗</a
+        >
+        <label for="share-url">Profile link</label>
+        <div class="share-row">
+          <input readonly id="share-url" /><button id="copy-url">
+            Copy link
+          </button>
+        </div>
+        <label for="share-code">GitHub README Markdown</label>
+        <div class="share-row">
+          <input readonly id="share-code" /><button id="copy-code">
+            Copy code
+          </button>
+        </div>
+      </div>
+      <p id="share-local" hidden>
+        Local preview only. Use a public HTTPS deployment and set APP_URL to its
+        address for GitHub embeds.
+      </p>
+      <button id="share-action"></button>
+    </div>
+    <p id="share-status" role="status"></p>
+    <button id="retry-share" hidden>Reload settings</button>
+  </dialog>
+  <dialog id="badges" aria-labelledby="badge-title">
+    <div class="badge-head">
+      <h2 id="badge-title">Achievements</h2>
+      <button id="close-badges">Back</button>
+    </div>
+    <p id="badge-status" role="status"></p>
+    <div id="medals"></div>
+  </dialog>
+  <dialog id="world" aria-labelledby="world-title">
+    <div class="world-head">
+      <button id="world-back">‹ Back</button>
+      <h2 id="world-title" tabindex="-1">Language atlas</h2>
+      <button id="world-close">Close</button>
+    </div>
+    <div id="world-body"></div>
+  </dialog>
   <div id="game" hidden>
     <button onclick="location.hash = ''">‹ Home</button>
   </div>
   <script src="pingo-tamagotchi/game.js"></script>
   <script src="menu.js"></script>
+  <script src="sprite.js"></script>
+  <script src="reveal.js"></script>
+  <script src="journal.js"></script>
+  <script src="world.js"></script>
+  <script src="badges.js"></script>
+  <script src="publish.js"></script>
   <script src="hub.js"></script>
 </html>

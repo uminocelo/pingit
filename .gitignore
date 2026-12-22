@@ -1,1 +1,5 @@
 .env
+pingit.sqlite*
+/dist/
+/node_modules/
+.language-cache/

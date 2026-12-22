@@ -1,8 +1,12 @@
 # Pingit
 
-Care for pinmon in Tamagotchi, which owns profiles and XP. Sync a public GitHub username there to earn snacks.
-Skyrunner's record belongs to this browser across profiles. Home reads both saves.
-Returning home closes the game and ends any active run.
+Raise a pinmon shaped by public GitHub activity. Explore the language atlas,
+care for your pet in Tamagotchi and collect a postcard in Skyrunner.
+Evolution follows GitHub XP. Care levels and climbing records stay local
+to each browser profile. Returning home ends the active game.
+
+See the [first release candidate](CHANGELOG.md) for installation, checks
+and known limitations. The packaged source includes both games.
 
 Both games are pinned submodules. For a fresh local checkout with trusted sibling
 repos, use `git -c protocol.file.allow=always clone --recurse-submodules /absolute/path/to/pingit`.
@@ -17,7 +21,7 @@ With both submodules checked out, run `docker compose up --build` and visit
 http://localhost:3000. Alternatively run `node server.mjs` with Node 24.
 Use `docker compose down` to stop the container.
 
-Guest mode works immediately. For optional GitHub login register a dedicated
+Enter a GitHub nickname or sign in to access the games. For optional GitHub login register a dedicated
 [OAuth App](https://github.com/settings/applications/new) with homepage
 `http://localhost:3000` and callback `http://localhost:3000/auth/callback`.
 Copy .env.example to .env, fill in the client ID and secret locally and run
@@ -26,8 +30,251 @@ Never serve this directory with a generic static file server or commit .env.
 Use the exact configured hostname. For external use place behind HTTPS and
 update APP_URL and the GitHub URLs together.
 
-Profile → GitHub account signs in or out. Sessions last one day or until server
-restart. The server discards the GitHub token after reading identity. Sign-in
-selects the matching local username on reload. Local pets remain editable by
-anyone using this browser. Tamagotchi can still sync other public usernames.
-There is no cloud save. Changing host or port gives a separate save origin.
+Profile → GitHub account signs out. Nicknames are unverified, with a 30-day
+session. OAuth uses a separate GitHub ID and a one-day session. Tokens are
+discarded after reading identity. The SQLite database stores profiles and
+hashed session identifiers in the profiles volume. Container restarts preserve
+them. Removing the volume deletes them.
+
+Hosted pets, event history and Skyrunner records stay in this browser.
+Verified saves follow the numeric GitHub ID across renames. Unverified
+nicknames get separate local slots. On first opening Tamagotchi with an empty slot,
+a standalone save matching the current username offers **Copy save** or
+**Start fresh**. Copying includes claimed events and preserves the source.
+A username match cannot prove ownership. Only copy your own save.
+The old Skyrunner device record has no username and stays in standalone play. Browser storage is visible to anyone
+with access to this browser profile. Use separate browser profiles for privacy.
+
+Run `node --test identity.test.mjs` with Node 24 for isolated session tests.
+
+## Public GitHub data for evolution
+
+The server loads the [language atlas and evaluator](evolution/README.md)
+from the image. Open **Profile → Evolution sync** for the latest GitHub XP
+preview, stage, breakdown and sync time. The preview reflects current public data. Verified accounts also retain their
+highest complete GitHub XP and stage in SQLite. Care XP stays separate. Without a data token the games still work.
+
+Sign-in and hub startup queue a background sync when no complete result
+exists or the last successful one is at least 24 hours old. **Refresh now**
+can bypass the cache five minutes after the last request. Tabs sharing an
+identity reuse one job. Nickname previews are separate from verified accounts.
+
+The single Compose worker persists jobs, retry times and completed snapshots
+in the existing SQLite volume. A partial response never replaces a complete
+snapshot. Rate limits pause the queue until GitHub permits retry. Transient
+failures get up to two retries with increasing delays. After that use
+**Refresh now** when the cooldown ends. Run only one worker per volume.
+
+For deployment, create a dedicated fine-grained GitHub token restricted to
+**Public repositories (read-only)** with no additional permissions or private
+access. Set GITHUB_DATA_TOKEN in the local .env or deployment environment,
+then run `docker compose up -d --build`. Never reuse the OAuth secret or a
+player token. Keep the credential out of source control and Docker build args.
+Run `docker compose exec pingit node public-data.mjs octocat` with a configured
+token to preview an account. The client pages through owned public repositories
+and requests [language bytes](https://docs.github.com/en/rest/repos/repos#list-repository-languages)
+once per distinct non-fork. It returns star totals, special repository flags,
+programming bytes and ranked shares from 0 to 1. The CLI does not write profiles or XP.
+The preview also includes annual and lifetime public commit contributions,
+the XP breakdown, stage and XP remaining. It reads [GitHub contribution
+collections](https://docs.github.com/en/graphql/reference/users#contributionscollection)
+from account creation through the reported UTC cutoff. Only commits GitHub
+credits to the profile in public repositories count, including contributions
+to other owners. It does not infer commit counts from profile squares.
+
+Each year must match the requested bounds, repository count and sum of daily
+commit counts. Truncated windows are split and checked against the original
+total. A failed request or incomplete window aborts the preview. Treat that
+result as pending and retain any previous complete snapshot.
+
+The classification in evolution/linguist.json contains names with type
+`programming` from [Linguist at the pinned revision](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/lib/linguist/languages.yml)
+and the upstream license. Names without atlas metadata still count toward XP.
+
+Run `node --test *.test.mjs sprite.test.cjs evolution/progression.test.mjs`
+for offline coverage.
+
+## Evolution storage
+
+Startup upgrades unversioned M1 databases to SQLite schema version 6 inside
+one transaction. Version 1 adopts profiles, sessions and the sync queue.
+Version 2 moves the latest complete result for each profile to public_snapshots
+and initializes pinmons and stage_history from verified snapshots. All stages
+reached on first observation share that snapshot's time. Earlier stage dates
+cannot be reconstructed. Version 3 tracks stage reveals. Version 4 links
+unlocks to verified profiles so players can collect postcards before their
+first sync. Version 5 grants eligible badges from the last complete verified
+snapshot and preserves existing unlock times. Version 6 adds an empty
+sharing table. No profile is published during the upgrade.
+
+Successful syncs replace the latest snapshot, retain the highest XP in integer
+half-points, record new stages once and complete the queued job atomically.
+Nickname snapshots never create a pinmon. Keep a SQLite backup before updates.
+An older server needs its corresponding pre-upgrade database if rolled back.
+Run `node --test storage.test.mjs` to exercise migration and crash recovery.
+
+## Pinmon API
+
+- `GET /api/pinmon` reads the active session's profile without contacting GitHub.
+- `POST /api/pinmon/refresh` has no request body. The request origin must match
+  APP_URL. A 202 response means a refresh is queued, running or waiting to retry.
+  Poll GET for completion. A 200 response means no job was queued, for example
+  during cooldown. Both routes require a session (401). Cross-origin writes
+  return 403. The server ignores client-supplied account identifiers.
+
+Both return sync state, last complete sync time (`synced`), staleness, failure,
+retry and refresh times in Unix milliseconds. The latest complete public
+snapshot supplies `preview` (XP breakdown, total, stage, remaining XP),
+`languages` (ranked names, bytes and fractional shares) and `traits`
+(paradigm and type weights). Before the first complete sync, preview and
+traits are null and languages is empty.
+
+Verified profiles also receive `earned` (highest total, stage, nextStage and
+remaining XP) and `unlocks` (reward and unlockedAt). At Specialist, nextStage
+is null and remaining is zero. A nickname can only refresh its own preview.
+It always has null earned progress and an empty unlock list.
+
+## Evolution reveals
+
+Version 3 adds a nullable reveal time to each stage record. Existing verified
+accounts see their earned forms on their next hub visit. The first reveal
+starts at Intern. Promotions start at the last seen stage. Skip jumps to the
+final form. Continue or Escape dismisses it. Reduced motion shows the result
+immediately. A game or an open details dialog delays the introduction.
+
+The pinmon response includes ordered history with earnedAt and revealedAt
+timestamps. POST /api/pinmon/reveal?stage=Junior acknowledges the earned
+stages through Junior only. It requires a same-origin verified session and
+a matching X-Pingit-Profile header to guard against stale tabs. The session
+determines ownership. Closing the page before dismissal leaves the reveal pending.
+
+## Pinmon genetics
+
+The pinmon API returns `genetics` for verified accounts after the first
+complete sync. Nickname previews and accounts still waiting for data get
+`null`. The numeric GitHub ID and stored recipe version fix the base eyes,
+ears, silhouette, marking family and pattern number. These are visual
+choices and do not affect XP. Keep the version 1 namespaces, selection
+order and palette math unchanged when introducing later versions.
+
+Each language contributes its byte share to both trait pools. Divide the
+share equally among distinct normalized tags in each pool, assigning missing
+evidence to neutral. Types tint markings and paradigms tint movement effects.
+The two accent colors are weighted RGB blends. The last complete snapshot
+provides the language metadata until the next successful sync. Stage artwork
+will consume these values in M3.2.
+
+Run `node --test genetics.test.mjs` to check the recipe and identity stability.
+
+## Personalized artwork
+
+Select the avatar in the hub header to preview the current form. The preview
+cycles through anticipation, takeoff, descent, landing, blinking and breathing.
+Turning motion off in settings or using the system reduced-motion preference
+keeps a static pose. Previewing does not advance XP or acknowledge a reveal.
+
+The 48×48 renderer in sprite.js accepts a stage index (0–4), the profile's
+genetics and traits, and an idle, breathe, blink, jump, fall or land pose.
+All forms share the same ground anchor. Artwork never controls collision
+detection. The hub calls each same-origin frame’s `setPinmon` on load and after
+sync. Version 1 carries the stage, a 48×48 SVG data URL and a foot anchor
+in sprite pixels. Credentials and raw GitHub data stay out of the descriptor.
+Opening either game directly uses the original sprite and standalone storage.
+
+With Playwright and Chromium installed, run `node games.browser.mjs` to
+check both games, save copying, session changes and logout using synthetic
+profiles on port 18757.
+Run `node --test sprite.test.cjs` for pose, feature and bounds checks.
+
+## Evolution screen
+
+Open **pinmon → Evolution** to inspect XP, languages, traits and stage history.
+Use Left and Right to change tabs and Up and Down to scroll. Press Escape
+or controller B to return. Tap a tab and swipe through its details on touch
+screens. Select **Refresh now** or press controller A when refresh is available.
+
+The progress bar uses stage thresholds from `GET /api/pinmon`. Verified
+profiles keep their highest earned stage while the XP tab shows the latest
+complete snapshot. Nickname profiles show a preview. If a refresh fails,
+the last complete data stays visible and games remain available.
+
+## Three skies
+
+In Games → Pingit Skyrunner, choose **Three skies**. Land on a higher
+island to visit Erlang, Elixir and Gleam in order. Select the matching file
+extension at each stop. Wrong answers allow a retry while the climb is paused.
+The standard climb and standalone game remain available.
+
+Concurrent and functional language weights control echo and ripple opacity.
+Reduced motion turns off both effects. They never change jumps or scores.
+
+Open **Records → Postcards** at home. Verified accounts keep one postcard
+in SQLite. Nickname profiles use a separate browser storage key. The server
+validates the ordered answers, while the browser tracks landings. This is a
+cosmetic collectible and does not grant XP.
+
+## Language atlas
+
+Open **Games → Language atlas** to browse five overlapping regions. Functional,
+Systems, Concurrent and Object-oriented match the catalog’s type and paradigm
+tags. Historical includes known creation dates before 1980. **All languages**
+includes every destination, even when the catalog has no tags or date.
+
+Search within a region, select a language and follow its influence links.
+Back restores the previous entry or search page. Arrow keys move through
+choices, Backspace goes back outside search, and Escape closes the atlas.
+The controller uses directional input, A to select and B to return.
+The signed-in directory at `GET /api/atlas?regions` uses the bundled catalog.
+
+## Profile achievements
+
+Open **Profile → Achievements**. Choose one earned badge to wear beside
+pinmon. Select it again to remove it. This preference stays in this browser
+under your numeric GitHub identity. Nickname profiles can preview the designs.
+
+| Badge | Evidence in a complete public sync |
+| --- | --- |
+| Home port | An owned username.github.io repository |
+| Open book | A nonempty root README.md in the matching username repository |
+| Starlight | 100 stars in total |
+| Constellation | 1,000 stars in total |
+| Polyglot | 10 distinct programming languages |
+| Long haul | 1,000 lifetime public commit contributions |
+
+Repository checks exclude forks. The Pages badge checks the repository name,
+not whether the site is deployed. The README check records only its outcome.
+Older snapshots without README evidence need a fresh sync for Open book.
+If metadata is unavailable the check stays pending until a later sync.
+Verified unlocks persist in SQLite with the first qualifying snapshot time.
+Badges are cosmetic and do not affect XP or gameplay.
+
+## Public profiles and README cards
+
+Verified players can open **Profile → Public profile**. The preview is private.
+Publishing creates a public page and a live SVG card with pinmon and its
+stage. The GitHub handle and earned XP are optional and unchecked by default.
+The artwork reflects the current appearance. Raw GitHub data, account IDs,
+game saves, unlocks, sync status and history stay out of both responses.
+
+Choose **Copy code** to get linked Markdown for a README. A localhost URL
+works only on the host machine. Use a publicly reachable HTTPS deployment
+and set APP_URL to its canonical origin before distributing links.
+
+**Stop sharing** removes the publication. Both URLs then return 404 at
+Pingit. Republish to change fields or get new links. Previously shared URLs
+stay disabled. Anyone with a link can copy the card, and third-party caches
+may keep copies. Public pages and private previews use no-store. SVG cards
+require revalidation on each use. Pingit checks the publication before
+evaluating the card ETag. Restoring a database backup can restore old
+sharing permissions, so check them before exposing a restored instance.
+
+Run `node --test sharing.test.mjs` for access, field, restart, cache and
+revocation coverage with synthetic sessions.
+
+## Gameplay balance
+
+Evolution XP still comes exclusively from GitHub. Run
+`node evolution/gameplay-balance.mjs` to compare synthetic care and
+Skyrunner play against the proposed limits. The [balance evaluation](evolution/GAMEPLAY-XP.md)
+documents observations, replay safeguards and prerequisites for a future pilot.
+The simulator stays outside the Docker image.

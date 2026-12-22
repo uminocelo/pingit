@@ -1,0 +1,81 @@
+# Pingit development plan
+
+**First playable release** — Sign in, meet a pinmon shaped by public GitHub history, see exactly how it evolved, and take that same creature into both games. Finish a language route in Skyrunner and bring a postcard back to the hub.
+
+**Starting point** — The Docker hub, SQLite identity and session storage, two game submodules, [1,689-language catalog](languages.json), [scraper](scrape.mjs), [offline evaluator](progression.mjs) and [tests](progression.test.mjs) exist. M1.1 verified a real GitHub callback and persistent session. Hosted game saves now use separate identity keys. The container includes the evaluator and catalog. The public repository client is fixture-tested and requires GITHUB_DATA_TOKEN for live collection. Repository collection is available via CLI. Lifetime public commits are included in the CLI preview. Automatic sync and cached previews are available in Profile. Permanent verified XP and stage history are stored in SQLite. The session-scoped pinmon API supplies the hub. Verified stage reveals are active. The API provides versioned genetics. Personalized stage artwork and motion previews are available from the hub avatar.
+
+## Rules to preserve
+
+All pinmons share an ancestor. **Total XP alone determines the stage.** A generalist and a single-language developer with equal XP qualify equally. Languages influence appearance, effects and exploration. No language is required for a game or promotion.
+
+| Stage | Entry XP | XP to next stage |
+| --- | ---: | ---: |
+| Intern | 0 | 500 |
+| Junior | 500 | 2,000 |
+| Mid-level | 2,500 | 10,000 |
+| Senior | 12,500 | 7,500 |
+| Specialist | 20,000 | Open-ended |
+
+- Award 5 XP per eligible repository, 15 per star received, 0.5 per lifetime public commit contribution credited by GitHub, and 2 per distinct programming language with positive usage. Include commits credited on other people's public projects.
+- Initial balance defaults follow the offline prototype. Count owned public non-forks for repositories, stars and languages. Add 50 each for username.github.io and username/username, case-insensitive. Those repositories also count normally. Stage thresholds and these two bonuses are tunable.
+- Store integer half-points. Recompute each complete snapshot and retain the highest total earned. Do not add snapshots together or combine historical maxima for separate metrics. Display current XP and earned XP separately when they differ. Keep care XP, game scores and evolution XP separate for the first release.
+
+## Delivery backlog
+
+Work in numbered order unless a dependency allows earlier work. Each row is one independently testable change. Check it off only after its acceptance case passes.
+
+### M1 · Identity and public GitHub data
+
+| Issue | Work | Acceptance |
+| --- | --- | --- |
+| [x] 1.1 | Verify the real OAuth round trip, logout and restart. Key ownership by numeric GitHub ID. Nicknames get a read-only preview of public stats and a separate local game save. | Changing a handle preserves ownership. Entering the same name cannot open the verified save. A failed callback offers retry without exposing credentials. |
+| [x] 1.2 | Package the evaluator and catalog in the Docker build. Keep scraped HTML, secrets and development tools out. Add a server-only GitHub client limited to public data. Use a deployment credential with no private repository access. Keep login tokens ephemeral. | A clean recursive checkout builds. A missing data credential shows sync unavailable while both games remain playable. Confirm private fixtures never reach storage. |
+| [x] 1.3 | Paginate repositories, sum stars, detect special names and aggregate [language bytes](https://docs.github.com/en/rest/repos/repos#list-repository-languages). Filter programming languages with a pinned Linguist classification. Match canonical names before unique aliases. Retain unrecognized programming languages with neutral traits. | A fixture spanning two pages excludes forks and private repos. Go across three repos plus Elixir earns 4 language XP. A missing atlas row still earns XP. |
+| [x] 1.4 | Collect [public commit contributions](https://docs.github.com/en/graphql/reference/users) from account creation to now in non-overlapping yearly windows. Exclude private, restricted and non-commit activity. Verify visibility and completeness before accepting totals. | Include a commit to another owner's project. Count New Year boundary events once. A partial year or API error leaves the lifetime total pending, never zero. |
+| [x] 1.5 | Coordinate background refreshes on sign-in after 24 hours, plus manual refresh with a five-minute cooldown. Coalesce concurrent requests per account. Respect GitHub retry limits and retain the last complete snapshot. | Repeated logins reuse the cache. Simulate a rate limit midway through history. The previous total and sync time stay visible, and retry completes once. |
+
+### M2 · Persistent evolution
+
+Depends on M1 for live data. Start with fixtures while the collector is in progress.
+
+| Issue | Work | Acceptance |
+| --- | --- | --- |
+| [x] 2.1 | Add versioned SQLite migrations for public snapshots, pinmons, stage history and unlocks. Link verified progress to the existing profile ID. Store the snapshot, high score and newly crossed stages in one transaction with unique profile/stage keys. | Restart Docker, replay the same snapshot and simulate an interrupted write. No XP duplication, lost progress or duplicate history. Existing sessions survive migration. |
+| [x] 2.2 | Expose session-scoped GET /api/pinmon and POST /api/pinmon/refresh. Return sync status, last complete timestamp, XP breakdown, earned stage, XP remaining, language shares, traits and unlocks. Derive ownership from the session. Require same-origin writes. | Anonymous requests fail. Nickname previews cannot write verified progress. Two tabs see the same result. A refresh returns immediately with pending status while collection runs. |
+| [x] 2.3 | Call the existing evaluator after each complete sync. Reveal the earned form on first login, record every crossed stage once and keep Specialist XP growing. | Test each boundary at minus 0.5 XP and exactly at threshold, a multi-stage jump, a star loss and recovery, and a zero-language Specialist. |
+
+**Reference fixture** — 42 repos, 180 stars, 3,201 commits, Go and Elixir, both bonuses → 4,614.5 XP, Mid-level, 7,885.5 XP remaining. Also test 39,992 commits and two languages alone → exactly 20,000 XP.
+
+### M3 · Genetics, artwork and hub
+
+Start 3.1 and 3.2 from the offline evaluator. Connect 3.3 after M2.
+
+| Issue | Work | Acceptance |
+| --- | --- | --- |
+| [x] 3.1 | Version the genetics recipe. Seed permanent eyes, ears, silhouette and markings from numeric ID. Weight every language by its share of bytes. Divide its weight evenly across distinct paradigms and separately across types. Keep missing evidence neutral. | Identical ID, recipe and snapshot produce identical traits across devices and input order. A new language changes accents without rerolling the base. Each trait pool sums to one. |
+| [x] 3.2 | Draw five original pixel-art forms with the same recognizable eyes. Progress from a small ancestor to visible accents, mature movement, armor and a Specialist aura. Use types for markings and paradigms for movement effects. Supply idle, jump and landing poses and reduced-motion equivalents. | Compare all five forms at game and menu sizes. Mixed and unknown languages render correctly. Collision bounds stay identical. |
+| [x] 3.3 | Add Evolution beneath pinmon in the console menu. Show the sprite, XP breakdown, next stage, language distribution, trait explanations, history, refresh and stale-data status. Make reveals skippable. | Keyboard, touch and controller users can inspect and exit. Returning from a game restores focus. Failed sync does not block play. |
+
+### M4 · Shared games and first world route
+
+Depends on M2 and M3. Keep standalone game behavior working and update the parent submodule pointers after each game passes its tests.
+
+| Issue | Work | Acceptance |
+| --- | --- | --- |
+| [x] 4.1 | Pass a versioned appearance descriptor into both same-origin game frames. Keep credentials in the hub. Reuse the identity keys introduced in M1.1. Offer an explicit copy of a matching legacy save into an empty slot, preserving the original. | The same creature appears at home, during care and on the islands. Sign-out clears the active game. A standalone launch uses its original sprite and save. |
+| [x] 4.2 | Build an offline atlas graph from explicit influence links. Resolve unique names, deduplicate edges, retain direction and guard against cycles. Use creation decades for scenery, extensions for puzzles, and separate credit fields for people. Link back to each source. | Verify Erlang → Elixir → Gleam against the catalog. Ambiguous links are skipped. Missing fields show an alternate challenge. No runtime scraping. |
+| [x] 4.3 | Ship one Skyrunner route with a concurrent echo trail and functional landing ripple, blended by trait weights. Give every player a standard route. Completing all three stops awards a postcard viewable at home. | Equal physics and scoring for every genotype. Replay awards no duplicate postcard. Verified unlocks survive restart. Nickname postcards stay local. |
+
+### M5 · Expansion after the playable release
+
+1. [x] Add overlapping regions for functional, systems, concurrent, object-oriented and historical languages. Every destination must remain reachable from a common hub. A language may appear in multiple regions.
+2. [x] Add cosmetic milestones for Pages, profile README, 100 and 1,000 stars, ten languages and 1,000 public commits. Grant once and explain each unlock in the profile.
+3. [x] Offer opt-in public profiles and README cards. Publish only approved display fields. Test revocation and cache expiry before shipping.
+4. [x] [Evaluate gameplay XP separately](GAMEPLAY-XP.md) after observing balance. Define reward caps and replay protection before allowing game actions to change evolution XP.
+
+## Release checks
+
+- Run `node evolution/progression.test.mjs`, both games' `node test.js` suites and the new integration tests for sync, migration, sessions and route rewards. Use recorded synthetic fixtures in automated tests.
+- Back up the SQLite volume and test restoring it. Enable the new experience locally first. Compare one consenting profile with its public GitHub history. Verify no private data, credentials or callback codes appear in logs.
+- Track sync success, duration, incomplete windows and rate-limit errors. Fall back to the last good snapshot if collection fails. Keep the original hub usable with evolution disabled.
+- Release M1–M4 together once a fresh account, an established multilingual account and a nickname preview can each complete the first route. M5 is optional follow-up work.

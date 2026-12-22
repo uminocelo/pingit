@@ -1,14 +1,8 @@
-let accountLabel = "Guest",
+let syncLabel = "Sync unavailable";
+let accountLabel = "",
   account = null;
 function accountAction() {
   if (account) logout();
-  else if (accountLabel === "Sign in with GitHub")
-    location.assign("/auth/login");
-  else
-    details(
-      "GitHub sign-in",
-      "Configure GitHub OAuth on the Pingit server to enable sign-in.",
-    );
 }
 const q = (s) => document.querySelector(s);
 const home = q("main"),
@@ -31,7 +25,7 @@ const icon = (k) =>
   '<svg aria-hidden="true" viewBox="0 0 64 64"><path fill-rule="evenodd" d="' +
   art[k] +
   '"/></svg>';
-q("#avatar").innerHTML = icon("pinmon");
+
 function clock() {
   const d = new Date();
   q("time").textContent =
@@ -115,11 +109,22 @@ const groups = {
   ],
   Profile: [
     ["GitHub account", "Profile", () => accountLabel, accountAction],
+    ["Achievements", "Star", () => badgeSummary(), () => openBadges()],
+    [
+      "Public profile",
+      "Profile",
+      () =>
+        account?.verified
+          ? "Manage sharing and README card"
+          : "GitHub sign-in required",
+      () => openPublication(),
+    ],
     ["Local pet", "pinmon", read("profile")],
+    ["Evolution sync", "Star", () => syncLabel, () => openSync()],
     level,
-    inventory,
   ],
   pinmon: [
+    ["Evolution", "Star", () => syncLabel, () => openJournal()],
     [
       "Pet status",
       "Heart",
@@ -141,8 +146,19 @@ const groups = {
       read("record"),
       () => (location.hash = "skyrunner"),
     ],
+    ["Language atlas", "Star", () => "Explore five regions", () => openWorld()],
   ],
-  Records: [["Skyrunner", "Records", read("record")], level],
+  Records: [
+    ["Skyrunner", "Records", read("record")],
+    [
+      "Postcards",
+      "Star",
+      () =>
+        hasPostcard() ? "Three skies · Collected" : "Skyrunner · Three skies",
+      () => openPostcard(),
+    ],
+    level,
+  ],
 };
 if (!themes.includes(home.dataset.theme)) home.dataset.theme = themes[0];
 const names = Object.keys(groups);
@@ -221,7 +237,16 @@ const arrows = {
   ArrowDown: [0, 1],
 };
 addEventListener("keydown", (e) => {
-  if (!active || modal.open) return;
+  if (
+    !active ||
+    modal.open ||
+    evolution.open ||
+    journal.open ||
+    publication.open ||
+    badges.open ||
+    world.open
+  )
+    return;
   if (arrows[e.key]) {
     e.preventDefault();
     move(...arrows[e.key]);
@@ -267,9 +292,15 @@ setInterval(() => {
     Number(down(13) || pad.axes[1] > 0.6) -
     Number(down(12) || pad.axes[1] < -0.6);
   if (!held) {
-    if (modal.open) {
+    if (publication.open) publishInput(x, y, down(0), down(1));
+    else if (badges.open) badgeInput(x, y, down(0), down(1));
+    else if (world.open) worldInput(x, y, down(0), down(1));
+    else if (journal.open) journalInput(x, y, down(0), down(1));
+    else if (evolution.open) {
+      if (down(0) || down(1)) evolution.querySelector("button").click();
+    } else if (modal.open) {
       if (down(1)) modal.close();
-      else if (down(0)) modal.querySelector("button").click();
+      else if (down(0)) modal.querySelector("button:not(:disabled)").click();
     } else if (down(0)) openItem();
     else if (x || y) move(x, x ? 0 : y);
   }

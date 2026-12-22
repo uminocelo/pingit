@@ -1,0 +1,351 @@
+import { readFileSync } from "node:fs";
+import {
+  createEvaluator,
+  createLanguageRanker,
+} from "./evolution/progression.mjs";
+
+export const catalog = JSON.parse(
+  readFileSync(new URL("./evolution/languages.json", import.meta.url), "utf8"),
+);
+const rankLanguages = createLanguageRanker(catalog);
+export const evaluate = createEvaluator(catalog, rankLanguages);
+export const languageCount = catalog.languages.length;
+
+const linguist = JSON.parse(
+  readFileSync(new URL("./evolution/linguist.json", import.meta.url), "utf8"),
+);
+const programming = new Map(
+  linguist.programming.map((name) => [name.toLowerCase(), name]),
+);
+
+const commitQuery = `query Commits($id:ID!,$from:DateTime!,$to:DateTime!){
+  node(id:$id){... on User{
+    contributionsCollection(from:$from,to:$to){
+      startedAt endedAt totalCommitContributions totalRepositoriesWithContributedCommits
+      commitContributionsByRepository(maxRepositories:100){
+        repository{id visibility}
+        contributions(first:100){pageInfo{hasNextPage} nodes{commitCount}}
+      }
+    }
+  }}
+}`;
+
+// Keep the deployment credential separate from browser login and OAuth exchanges.
+// Only expose specific public operations. Never accept an arbitrary URL.
+export function publicDataClient(token, request = fetch) {
+  const credential = token?.trim();
+  async function get(url, options) {
+    const response = await request(url, {
+      ...options,
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        Accept: "application/vnd.github+json",
+        ...(options ? { "Content-Type": "application/json" } : {}),
+        Authorization: "Bearer " + credential,
+        "User-Agent": "Pingit-public-data",
+      },
+    });
+    const body = response.ok ? await response.json() : null;
+    const limited = body?.errors?.some(
+      (e) => e.type === "RATE_LIMITED" || e.extensions?.code === "RATE_LIMITED",
+    );
+    if (!response.ok || limited)
+      throw Object.assign(Error("GitHub public data unavailable"), {
+        status: limited ? 429 : response.status,
+        retryAfter: response.headers.get("retry-after"),
+        resetAt:
+          response.headers.get("x-ratelimit-remaining") === "0"
+            ? response.headers.get("x-ratelimit-reset")
+            : null,
+      });
+    return body;
+  }
+  async function repositoryPage(login, page = 1, expectedId = null) {
+    if (!credential) throw Error("GitHub data sync unavailable");
+    if (
+      typeof login !== "string" ||
+      !/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(login) ||
+      !Number.isSafeInteger(page) ||
+      page < 1
+    )
+      throw RangeError("Invalid public repository query");
+    const url = new URL("https://api.github.com/users/" + login + "/repos");
+    url.search = new URLSearchParams({
+      type: "owner",
+      sort: "full_name",
+      direction: "asc",
+      per_page: 100,
+      page,
+    });
+    const rows = await get(url);
+    if (!Array.isArray(rows)) throw Error("Unexpected repository response");
+    if (expectedId && rows.some((row) => row?.owner?.id !== expectedId))
+      throw Error("Account changed during sync");
+    // Use the original page size for pagination, even when records are dropped.
+    const repositories = rows
+      .filter(
+        (row) =>
+          row?.private === false &&
+          row.visibility === "public" &&
+          typeof row.owner?.login === "string" &&
+          row.owner.login.toLowerCase() === login.toLowerCase(),
+      )
+      .map((row) => {
+        if (
+          !Number.isSafeInteger(row.id) ||
+          typeof row.name !== "string" ||
+          !/^[a-z0-9_.-]+$/i.test(row.name) ||
+          row.name === "." ||
+          row.name === ".." ||
+          typeof row.fork !== "boolean" ||
+          !Number.isSafeInteger(row.stargazers_count) ||
+          row.stargazers_count < 0
+        )
+          throw Error("Incomplete public repository");
+        return {
+          id: row.id,
+          name: row.name,
+          fork: row.fork,
+          stars: row.stargazers_count,
+        };
+      });
+    return { repositories, nextPage: rows.length === 100 ? page + 1 : null };
+  }
+
+  async function collectRepositories(login, expectedId = null) {
+    if (typeof login !== "string" || !login)
+      throw Error("Provide a GitHub username");
+    const owner = login.toLowerCase();
+    const seen = new Set();
+    const totals = new Map();
+    let stars = 0,
+      hasPages = false,
+      hasProfile = false;
+    let page = 1;
+    while (page !== null) {
+      const { repositories, nextPage } = await repositoryPage(
+        login,
+        page,
+        expectedId,
+      );
+      for (const repo of repositories) {
+        if (repo.fork || seen.has(repo.id)) continue;
+        seen.add(repo.id);
+        stars += repo.stars;
+        const name = repo.name.toLowerCase();
+        hasPages ||= name === owner + ".github.io";
+        hasProfile ||= name === owner;
+        // Only follow names validated on the owner's public listing. A failed
+        // language lookup invalidates this collection instead of losing XP.
+        const usage = await get(
+          new URL(
+            "https://api.github.com/repos/" +
+              login +
+              "/" +
+              repo.name +
+              "/languages",
+          ),
+        );
+        if (!usage || typeof usage !== "object" || Array.isArray(usage))
+          throw Error("Unexpected languages response");
+        for (const [label, bytes] of Object.entries(usage)) {
+          if (!Number.isSafeInteger(bytes) || bytes < 0)
+            throw Error("Invalid language bytes");
+          const canonical = programming.get(label.toLowerCase());
+          if (!canonical || !bytes) continue;
+          const total = (totals.get(canonical) || 0) + bytes;
+          if (!Number.isSafeInteger(total))
+            throw Error("Language total out of range");
+          totals.set(canonical, total);
+        }
+      }
+      page = nextPage;
+    }
+    // Profile-repository XP is independent of the optional README badge.
+    let hasReadme = false;
+    if (hasProfile && expectedId) {
+      try {
+        const file = await get(
+          new URL(
+            "https://api.github.com/repos/" +
+              owner +
+              "/" +
+              owner +
+              "/contents/README.md",
+          ),
+        );
+        hasReadme =
+          file?.type === "file" && file.path === "README.md" && file.size > 0;
+      } catch (error) {
+        if (error.status === 429 || error.resetAt || error.retryAfter)
+          throw error;
+        // Missing or unavailable metadata must never qualify as evidence.
+        hasReadme = error.status === 404 ? false : null;
+      }
+    }
+    const languageBytes = Object.fromEntries(totals);
+    const languages = rankLanguages(languageBytes);
+    return {
+      repositories: seen.size,
+      stars,
+      hasPages,
+      hasProfile,
+      ...(expectedId ? { hasReadme } : {}),
+      languageBytes,
+      languages,
+    };
+  }
+  async function graphql(query, variables) {
+    if (!credential) throw Error("GitHub data sync unavailable");
+    const result = await get(new URL("https://api.github.com/graphql"), {
+      method: "POST",
+      body: JSON.stringify({ query, variables }),
+    });
+    if (result.errors?.length || !result.data)
+      throw Error("Incomplete GitHub contribution response");
+    return result.data;
+  }
+
+  async function collectCommits(login, now = Date.now(), expectedId = null) {
+    if (
+      typeof login !== "string" ||
+      !/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(login)
+    )
+      throw Error("Invalid GitHub username");
+    const { user } = await graphql(
+      "query Account($login:String!){user(login:$login){id databaseId createdAt}}",
+      { login },
+    );
+    const created = Date.parse(user?.createdAt);
+    const end = Math.floor(now / 1000) * 1000;
+    if (
+      !user?.id ||
+      (expectedId && user.databaseId !== expectedId) ||
+      !Number.isFinite(created) ||
+      !Number.isFinite(end) ||
+      created > end
+    )
+      throw Error("Invalid GitHub account history");
+    const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
+    const check = (value) => {
+      if (!value) throw Error("Incomplete GitHub commit coverage");
+    };
+    async function windowCounts(start, stop) {
+      const { node } = await graphql(commitQuery, {
+        id: user.id,
+        from: iso(start),
+        to: iso(stop),
+      });
+      const c = node?.contributionsCollection;
+      check(
+        c &&
+          Date.parse(c.startedAt) === start &&
+          Date.parse(c.endedAt) === stop,
+      );
+      const groups = c.commitContributionsByRepository;
+      const total = c.totalCommitContributions;
+      const size = c.totalRepositoriesWithContributedCommits;
+      check(
+        Number.isSafeInteger(total) &&
+          total >= 0 &&
+          Number.isSafeInteger(size) &&
+          size >= 0 &&
+          Array.isArray(groups),
+      );
+      // GitHub limits both the repository list and each repository's daily entries.
+      if (
+        (size > 100 && groups.length === 100) ||
+        groups.some((g) => g?.contributions?.pageInfo?.hasNextPage)
+      ) {
+        const day = 86400000;
+        const mid = Math.ceil((start + stop) / 2 / day) * day;
+        check(mid > start && mid <= stop);
+        const a = await windowCounts(start, mid - 1000);
+        const b = await windowCounts(mid, stop);
+        check(a.total + b.total === total);
+        return { total, publicCount: a.publicCount + b.publicCount };
+      }
+      check(groups.length === size);
+      const repos = new Set();
+      let counted = 0,
+        publicCount = 0;
+      for (const group of groups) {
+        const repo = group?.repository,
+          days = group?.contributions;
+        check(
+          repo?.id &&
+            !repos.has(repo.id) &&
+            ["PUBLIC", "PRIVATE", "INTERNAL"].includes(repo.visibility),
+        );
+        repos.add(repo.id);
+        check(
+          days?.pageInfo?.hasNextPage === false &&
+            Array.isArray(days.nodes) &&
+            days.nodes.length,
+        );
+        for (const item of days.nodes) {
+          check(
+            Number.isSafeInteger(item?.commitCount) && item.commitCount > 0,
+          );
+          counted += item.commitCount;
+          if (repo.visibility === "PUBLIC") publicCount += item.commitCount;
+        }
+      }
+      check(counted === total);
+      return { total, publicCount };
+    }
+    const years = [];
+    for (let start = created; start <= end;) {
+      const year = new Date(start).getUTCFullYear();
+      const stop = Math.min(end, Date.UTC(year + 1, 0, 1) - 1000);
+      const { publicCount } = await windowCounts(start, stop);
+      years.push({ year, commits: publicCount });
+      start = stop + 1000;
+    }
+    return {
+      publicCommits: years.reduce((n, y) => n + y.commits, 0),
+      years,
+      asOf: iso(end),
+    };
+  }
+
+  return {
+    collectCommits,
+    configured: Boolean(credential),
+    repositoryPage,
+    collectRepositories,
+  };
+}
+
+// Operator preview only. Do not infer lifetime commits or award partial XP.
+if (import.meta.main) {
+  try {
+    const client = publicDataClient(process.env.GITHUB_DATA_TOKEN);
+    const login = process.argv[2];
+    const history = await client.collectCommits(login);
+    const snapshot = {
+      ...history,
+      ...(await client.collectRepositories(login)),
+    };
+    const { xp, total, stage, remaining } = evaluate(snapshot);
+    const languages = snapshot.languages.map(({ name, bytes, share }) => ({
+      name,
+      bytes,
+      share,
+    }));
+    console.log(
+      JSON.stringify(
+        { ...snapshot, languages, xp, total, stage, remaining },
+        null,
+        2,
+      ),
+    );
+  } catch (error) {
+    console.error(
+      "Public repository preview failed:",
+      error.status || error.message,
+    );
+    process.exitCode = 1;
+  }
+}

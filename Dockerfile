@@ -1,8 +1,11 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY server.mjs index.html menu.css menu.js hub.js ./
-COPY pingo-tamagotchi/ ./pingo-tamagotchi/
-COPY pingo-skyrunner/ ./pingo-skyrunner/
+COPY sharing.mjs storage.mjs sync.mjs public-data.mjs login.html server.mjs index.html menu.css menu.js sprite.js reveal.js journal.js world.js badges.js publish.js hub.js ./
+COPY evolution/atlas.mjs evolution/genetics.mjs evolution/linguist.json evolution/languages.json evolution/progression.mjs ./evolution/
+COPY pingo-tamagotchi/index.html pingo-tamagotchi/style.css pingo-tamagotchi/app.js pingo-tamagotchi/game.js ./pingo-tamagotchi/
+COPY pingo-skyrunner/index.html pingo-skyrunner/style.css pingo-skyrunner/game.js pingo-skyrunner/physics.js ./pingo-skyrunner/
+RUN mkdir /data && chown node:node /data
+ENV DB_PATH=/data/pingit.sqlite
 USER node
 EXPOSE 3000
 CMD ["node","server.mjs"]
