@@ -1,0 +1,280 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: white;
+  font:
+    18px Arial,
+    sans-serif;
+  overflow: hidden;
+}
+main {
+  --x: 30vw;
+  --step: min(11vw, 17vh);
+  height: 100dvh;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  background:
+    radial-gradient(ellipse at 79% 0%, #849aca, transparent 75%),
+    linear-gradient(155deg, #494979, #362958 60%, #673873);
+  text-shadow: 0 2px 6px #18133588;
+}
+main[data-theme="Ocean"] {
+  background: radial-gradient(
+    ellipse at top right,
+    #68b7ce,
+    #194579 65%,
+    #122745
+  );
+}
+main[data-theme="Dusk"] {
+  background: linear-gradient(155deg, #d09485, #784375, #292449);
+}
+canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+header,
+aside,
+footer {
+  display: flex;
+  align-items: center;
+}
+header,
+footer {
+  position: absolute;
+  left: 5%;
+  right: 0;
+  top: 6%;
+  justify-content: space-between;
+}
+strong {
+  font: bold 32px Arial;
+  letter-spacing: -2px;
+}
+aside {
+  gap: 12px;
+  padding: 5px 5vw 5px 16px;
+  background: #22244935;
+  border: 1px solid #ffffff66;
+  border-right: none;
+  box-shadow: inset 0 0 6px #ffffff40;
+  border-radius: 5px 0 0 5px;
+}
+time {
+  margin-left: 2vw;
+  white-space: pre;
+}
+#avatar svg {
+  width: 30px;
+  display: block;
+}
+button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+nav,
+section {
+  position: absolute;
+  left: var(--x);
+  top: 27%;
+  transition: transform 0.25s ease-out;
+}
+nav {
+  display: flex;
+  width: max-content;
+}
+nav button,
+section button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--step);
+  height: 12vh;
+  translate: -50% -50%;
+  opacity: 0.46;
+  transition:
+    opacity 0.22s,
+    transform 0.22s;
+}
+svg {
+  width: min(4.8vw, 8vh);
+  fill: #f3f3ff;
+  filter: drop-shadow(0 2px 3px #31295450);
+  transition: transform 0.24s;
+}
+button:hover {
+  opacity: 0.85;
+}
+button[aria-current="true"] {
+  opacity: 1;
+}
+[aria-current="true"] svg {
+  transform: scale(1.45);
+  filter: drop-shadow(0 0 8px #ffffff60);
+}
+button span {
+  position: absolute;
+  top: 100%;
+  opacity: 0;
+  white-space: nowrap;
+}
+[aria-current="true"] span {
+  opacity: 1;
+  transition: opacity 0.25s;
+}
+section {
+  top: 49%;
+}
+section button {
+  height: 10vh;
+}
+section span {
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  font-size: clamp(23px, 2vw, 38px);
+  text-align: left;
+  text-shadow:
+    0 0 9px #fff9,
+    0 2px 6px #242144;
+}
+section svg {
+  width: min(4vw, 7vh);
+}
+section [aria-current="true"] svg {
+  transform: scale(1.75);
+}
+small {
+  display: block;
+  font-size: clamp(14px, 1.1vw, 20px);
+  margin-top: 5px;
+}
+footer {
+  top: auto;
+  bottom: 5%;
+  right: 5%;
+  left: auto;
+  font-size: 14px;
+  opacity: 0.8;
+}
+dialog {
+  background: #262447ec;
+  color: white;
+  border: 1px solid #ffffff55;
+  padding: 26px;
+  border-radius: 10px;
+  max-width: 90vw;
+  overflow-wrap: anywhere;
+}
+dialog::backdrop {
+  background: #17133470;
+}
+dialog button,
+#game button {
+  padding: 12px 18px;
+  background: #252442cf;
+  border-radius: 24px;
+}
+iframe {
+  display: block;
+  width: 100%;
+  height: 100dvh;
+  border: none;
+}
+#game button {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  font-size: 14px;
+  opacity: 0.75;
+}
+@media (max-width: 700px) {
+  main {
+    --x: 21vw;
+    --step: 19vw;
+  }
+  svg,
+  section svg {
+    width: min(9vw, 7vh);
+  }
+  header,
+  nav,
+  aside {
+    font-size: 14px;
+  }
+  strong {
+    font-size: 24px;
+  }
+  aside {
+    gap: 6px;
+  }
+  section span {
+    white-space: normal;
+    width: 66vw;
+    left: 110%;
+    font-size: 21px;
+  }
+  footer {
+    font-size: 12px;
+  }
+}
+@media (pointer: coarse) {
+  footer {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+main.static * {
+  transition: none;
+}
+main {
+  --x: 36vw;
+}
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 700px) {
+  main {
+    --x: 25vw;
+  }
+  header {
+    top: 1%;
+  }
+  section span {
+    width: 62vw;
+  }
+}
+@media (max-height: 520px) {
+  header {
+    top: 1%;
+    font-size: 12px;
+  }
+  strong {
+    font-size: 18px;
+  }
+  aside {
+    padding-block: 0;
+  }
+  nav button {
+    font-size: 13px;
+  }
+  section span {
+    font-size: 18px;
+  }
+  footer {
+    display: none;
+  }
+}

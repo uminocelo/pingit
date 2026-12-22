@@ -1,0 +1,10 @@
+**
+!server.mjs
+!index.html
+!menu.css
+!menu.js
+!hub.js
+!pingo-*/
+!pingo-*/*.html
+!pingo-*/*.css
+!pingo-*/*.js
