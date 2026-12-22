@@ -8,12 +8,18 @@ to each browser profile. Returning home ends the active game.
 See the [first release candidate](CHANGELOG.md) for installation, checks
 and known limitations. The packaged source includes both games.
 
-Both games are pinned submodules. For a fresh local checkout with trusted sibling
-repos, use `git -c protocol.file.allow=always clone --recurse-submodules /absolute/path/to/pingit`.
-For hosting, publish both game commits alongside the hub first and clone recursively.
-To advance a game after committing in its sibling repo, run e.g.
-`git -C pingo-skyrunner pull --ff-only origin main`, then stage and commit
-the updated submodule pointer here. Run both node test.js suites in their own directories.
+## Get the source
+
+```sh
+git clone --recurse-submodules https://github.com/uminocelo/pingit.git
+cd pingit
+```
+
+For an existing checkout, run `git submodule sync --recursive` and
+`git submodule update --init --recursive`. The [Tamagotchi](https://github.com/uminocelo/pingit-tamagotchi)
+and [Skyrunner](https://github.com/uminocelo/pingit-skyrunner) repositories
+are pinned under the original `pingo-*` directory names to preserve game URLs.
+Push changes to the games before committing their updated pointers in Pingit.
 
 ## Web app
 

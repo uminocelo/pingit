@@ -1,6 +1,6 @@
 [submodule "pingo-tamagotchi"]
 	path = pingo-tamagotchi
-	url = ../pingo-tamagotchi
+	url = https://github.com/uminocelo/pingit-tamagotchi.git
 [submodule "pingo-skyrunner"]
 	path = pingo-skyrunner
-	url = ../pingo-skyrunner
+	url = https://github.com/uminocelo/pingit-skyrunner.git
