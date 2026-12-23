@@ -40,3 +40,27 @@ jobs:
           git fetch -q --depth=1 "$repo" "$GITHUB_SHA"
           git checkout FETCH_HEAD -- scripts
           bash scripts/check-release.sh "$repo" "$ref"
+  browser:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the validated commit and its pinned games
+        env:
+          REVISION: ${{ needs.validate.outputs.revision }}
+        run: |
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git init -q .
+          git fetch -q --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$REVISION"
+          git checkout -q --detach FETCH_HEAD
+          git submodule update --init --recursive
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Run browser checks with synthetic accounts
+        env:
+          PLAYWRIGHT_VERSION: 1.65.1
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps --only-shell chromium
+          node games.browser.mjs
