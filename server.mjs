@@ -54,10 +54,10 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css menu.js sprite.js reveal.js journal.js world.js badges.js publish.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js publish.js hub.js",
 );
-add("/pingo-tamagotchi/", "index.html style.css game.js app.js");
-add("/pingo-skyrunner/", "index.html style.css game.js physics.js");
+add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
+add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
 const failures = new Map(
   Object.entries({
     cookie:

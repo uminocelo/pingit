@@ -1,5 +1,11 @@
 # Pingit releases
 
+## Unreleased
+
+- Play the hub, Tamagotchi and Skyrunner with a controller, including
+  Three skies. Optional vibration is in Settings.
+- Browser checks run in CI and must pass before a container is published.
+
 ## v0.1.0 · First stable release
 
 Pingit brings GitHub-powered evolution, Tamagotchi, Skyrunner and a

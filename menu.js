@@ -54,6 +54,13 @@ function saveOptions() {
   render();
   animate();
 }
+function canRumble() {
+  try {
+    return localStorage.pingoRumble !== "false";
+  } catch {
+    return true;
+  }
+}
 const read = (id) => () => q("#" + id).textContent;
 const care = [
   "Pingit Tamagotchi",
@@ -91,6 +98,22 @@ const groups = {
       () => {
         home.classList.toggle("static");
         saveOptions();
+      },
+    ],
+    [
+      "Vibration",
+      "Games",
+      () => (canRumble() ? "On" : "Off"),
+      () => {
+        try {
+          localStorage.pingoRumble = String(!canRumble());
+        } catch {}
+        render();
+        rumble(
+          Array.from(navigator.getGamepads?.() ?? []).find(Boolean),
+          120,
+          0.6,
+        );
       },
     ],
     [
@@ -279,32 +302,29 @@ home.addEventListener(
   true,
 );
 document.onfullscreenchange = render;
-let held = false;
+const controller = createPad();
+const keyboardHint = q("footer").textContent;
 setInterval(() => {
-  if (!active || document.hidden || !navigator.getGamepads) return;
-  const pad = Array.from(navigator.getGamepads()).find(Boolean);
-  if (!pad) return;
-  const down = (i) => pad.buttons[i]?.pressed;
-  const x =
-    Number(down(15) || pad.axes[0] > 0.6) -
-    Number(down(14) || pad.axes[0] < -0.6);
-  const y =
-    Number(down(13) || pad.axes[1] > 0.6) -
-    Number(down(12) || pad.axes[1] < -0.6);
-  if (!held) {
-    if (publication.open) publishInput(x, y, down(0), down(1));
-    else if (badges.open) badgeInput(x, y, down(0), down(1));
-    else if (world.open) worldInput(x, y, down(0), down(1));
-    else if (journal.open) journalInput(x, y, down(0), down(1));
-    else if (evolution.open) {
-      if (down(0) || down(1)) evolution.querySelector("button").click();
-    } else if (modal.open) {
-      if (down(1)) modal.close();
-      else if (down(0)) modal.querySelector("button:not(:disabled)").click();
-    } else if (down(0)) openItem();
-    else if (x || y) move(x, x ? 0 : y);
-  }
-  held = x || y || down(0) || down(1);
+  if (!active || document.hidden || !navigator.getGamepads)
+    return controller.reset();
+  const { pad, x, y, press } = controller.poll(
+    navigator.getGamepads(),
+    performance.now(),
+  );
+  const hint = pad ? "✚ Browse　 Ⓐ Select　 Ⓑ Back" : keyboardHint;
+  if (q("footer").textContent !== hint) q("footer").textContent = hint;
+  if (!x && !y && !press.a && !press.b) return;
+  if (publication.open) publishInput(x, y, press.a, press.b);
+  else if (badges.open) badgeInput(x, y, press.a, press.b);
+  else if (world.open) worldInput(x, y, press.a, press.b);
+  else if (journal.open) journalInput(x, y, press.a, press.b);
+  else if (evolution.open) {
+    if (press.a || press.b) evolution.querySelector("button").click();
+  } else if (modal.open) {
+    if (press.b) modal.close();
+    else if (press.a) modal.querySelector("button:not(:disabled)").click();
+  } else if (press.a) openItem();
+  else if (x || y) move(x, y);
 }, 40);
 const canvas = q("canvas"),
   ctx = canvas.getContext("2d");
@@ -376,6 +396,8 @@ mascot.src =
   );
 function toggleHome(visible) {
   active = visible;
+  // The press that left a game must not also act on the menu.
+  controller.reset();
   animate();
 }
 reduced.onchange = animate;

@@ -191,7 +191,8 @@ Opening either game directly uses the original sprite and standalone storage.
 For browser checks, install the version of Playwright pinned in
 `.github/workflows/validate.yml` (`npm install --no-save --no-package-lock
 playwright@1.65.1`, then `npx playwright install --only-shell chromium`).
-Run `node games.browser.mjs` to
+Run `node games.browser.mjs controller` for the gamepad journey (port 18758)
+and `node games.browser.mjs` to
 check both games, save copying, session changes and logout using synthetic
 profiles on port 18757.
 Run `node --test sprite.test.cjs` for pose, feature and bounds checks.
@@ -236,6 +237,25 @@ Open **Records → Postcards** at home. Verified accounts keep one postcard
 in SQLite. Nickname profiles use a separate browser storage key. The server
 validates the ordered answers, while the browser tracks landings. This is a
 cosmetic collectible and does not grant XP.
+
+## Controllers
+
+Press any button to connect a gamepad through the browser's Gamepad API.
+The stick or D-pad moves, A selects and B goes back. Hold a direction to repeat.
+
+| | Skyrunner | Tamagotchi |
+| --- | --- | --- |
+| Stick or D-pad | Steer, choose an answer | Move between buttons |
+| A | Start, retry, answer | Select |
+| X, Y, RB | Double jump, flight, dash | |
+| Start | Pause or resume | |
+| B | Home, unless climbing or answering | Home |
+
+Unplugging the controller in use pauses a climb. Turn off **Settings → Vibration**
+to stop rumble. Nickname entry, GitHub sign-in and browser features that need
+a click or key press, such as fullscreen, may still require other input.
+The hub and each game ship identical copies of `gamepad.js`, checked by
+`node --test gamepad.test.mjs`. Change all three together.
 
 ## Language atlas
 
