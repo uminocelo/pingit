@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { DatabaseSync, backup } from "node:sqlite";
-import { migrate, saveSnapshot } from "./storage.mjs";
+import { migrate, retainNickname, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
 const path = "/data/pingit.sqlite";
@@ -45,7 +45,12 @@ saveSnapshot(source, profile, second, Date.now());
 source
   .prepare("INSERT INTO sharing(profile,slug,handle,xp) VALUES(?,?,0,0)")
   .run(profile, "a".repeat(24));
+source
+  .prepare("INSERT INTO profiles VALUES('nickname:fixture','fixture')")
+  .run();
+retainNickname(source, "nickname:fixture");
 const tables = [
+  "nickname_expiry",
   "profiles",
   "sessions",
   "evolution_cache",

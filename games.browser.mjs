@@ -541,6 +541,62 @@ try {
     );
     assert.match(await mobile.locator("#badge-status").innerText(), /Preview/);
     await mobile.context().close();
+    // Delete one account with its local saves. Others stay intact.
+    seed(5, 600);
+    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    const leaving = await open(5);
+    await leaving.waitForFunction(() => currentStage === 1);
+    await leaving.evaluate(async () => {
+      localStorage["pingoBest:github:5"] = 7;
+      localStorage["pingoBest:github:6"] = 8;
+      const db = await new Promise((resolve) => {
+        const req = indexedDB.open("pingo-tamagotchi", 1);
+        req.onupgradeneeded = () => {
+          req.result.createObjectStore("pets");
+          req.result.createObjectStore("events");
+        };
+        req.onsuccess = () => resolve(req.result);
+      });
+      const tx = db.transaction(["pets", "events"], "readwrite");
+      for (const key of ["github:5", "github:6"]) {
+        tx.objectStore("pets").put(hatch(Date.now()), key);
+        tx.objectStore("events").put(true, [key, "1"]);
+      }
+      await new Promise((resolve) => (tx.oncomplete = resolve));
+      db.close();
+      openRemoval();
+    });
+    assert.equal(await leaving.locator("#removal-action").isDisabled(), true);
+    await leaving.locator("#removal-local").check();
+    await leaving.locator("#removal-confirm").check();
+    await leaving.locator("#removal-action").click();
+    await leaving.waitForFunction(() => document.title.includes("Welcome"));
+    assert.deepEqual(
+      await leaving.evaluate(async () => {
+        const db = await new Promise((resolve) => {
+          const req = indexedDB.open("pingo-tamagotchi", 1);
+          req.onsuccess = () => resolve(req.result);
+        });
+        const tx = db.transaction(["pets", "events"]);
+        const keys = (name) =>
+          new Promise((resolve) => {
+            const req = tx.objectStore(name).getAllKeys();
+            req.onsuccess = () => resolve(req.result);
+          });
+        return [
+          await keys("pets"),
+          await keys("events"),
+          localStorage["pingoBest:github:5"] ?? null,
+          localStorage["pingoBest:github:6"],
+        ];
+      }),
+      [["github:6"], [["github:6", "1"]], null, "8"],
+    );
+    assert.equal(
+      db.prepare("SELECT count(*) n FROM profiles WHERE id='github:5'").get().n,
+      0,
+    );
+    await leaving.context().close();
     await p.evaluate(() => logout());
     await p.waitForFunction(() => document.title.includes("Welcome"));
     await p.waitForSelector("iframe", { state: "detached" });

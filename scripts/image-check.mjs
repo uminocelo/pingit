@@ -29,6 +29,7 @@ for (let attempt = 0; ; attempt++) {
     await sleep(200);
   }
 }
+assert.equal(await (await get("/healthz", false)).text(), "ok");
 await get("/api/pinmon", false, 401);
 const session = await (await get("/api/session")).json();
 assert.equal(session.user.saveKey, "github:42");

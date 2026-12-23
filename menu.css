@@ -1069,3 +1069,23 @@ dialog button:disabled {
     font-size: 20px;
   }
 }
+#removal label {
+  display: block;
+  margin: 14px 0;
+  line-height: 1.4;
+}
+#removal strong {
+  font: inherit;
+  font-weight: bold;
+  letter-spacing: 0;
+}
+#removal-action {
+  background: #b83b5e;
+  color: white;
+}
+#removal-status:empty {
+  display: none;
+}
+#removal > p {
+  white-space: normal;
+}

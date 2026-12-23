@@ -114,6 +114,26 @@
     <p id="share-status" role="status"></p>
     <button id="retry-share" hidden>Reload settings</button>
   </dialog>
+  <dialog id="removal" aria-labelledby="removal-title">
+    <h2 id="removal-title">Delete account</h2>
+    <p>
+      This permanently deletes the Pingit account for
+      <strong id="removal-owner"></strong>: earned XP and stages, badges,
+      postcards, sign-ins and any public profile. It cannot be undone. Your
+      GitHub account is not affected.
+    </p>
+    <label
+      ><input id="removal-local" type="checkbox" /> Also delete this browser’s
+      pet and Skyrunner record for this account</label
+    >
+    <label
+      ><input id="removal-confirm" type="checkbox" /> I understand this cannot
+      be undone</label
+    >
+    <button id="dismiss-removal" autofocus>Cancel</button>
+    <button id="removal-action" disabled>Delete account</button>
+    <p id="removal-status" role="status"></p>
+  </dialog>
   <dialog id="badges" aria-labelledby="badge-title">
     <div class="badge-head">
       <h2 id="badge-title">Achievements</h2>
@@ -142,5 +162,6 @@
   <script src="world.js"></script>
   <script src="badges.js"></script>
   <script src="publish.js"></script>
+  <script src="removal.js"></script>
   <script src="hub.js"></script>
 </html>

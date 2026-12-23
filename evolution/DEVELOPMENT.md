@@ -94,6 +94,14 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 4. [x] 8.4 Ignore the launch press until release. Add vibration, its setting and on-screen hints.
 5. [ ] 8.5 Confirm the full journey once on a physical controller.
 
+### M9 · Safe public hosting
+
+1. [x] 9.1 Limit sign-ins and sync requests per address, trusting forwarded addresses only from configured proxies.
+2. [x] 9.2 Cap queued nickname previews, sync verified players first and reserve part of the GitHub allowance for them.
+3. [x] 9.3 Add `/healthz` and a Docker health check.
+4. [x] 9.4 Delete verified accounts and expire nickname data.
+5. [x] 9.5 Document hosting, backup and restore. Deployment itself is separate.
+
 ## Release checks
 
 - Run `node evolution/progression.test.mjs`, both games' `node test.js` suites and the new integration tests for sync, migration, sessions and route rewards. Use recorded synthetic fixtures in automated tests.

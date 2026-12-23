@@ -145,6 +145,15 @@ const groups = {
     ["Local pet", "pinmon", read("profile")],
     ["Evolution sync", "Star", () => syncLabel, () => openSync()],
     level,
+    [
+      "Delete account",
+      "Settings",
+      () =>
+        account?.verified
+          ? "Remove your data from this server"
+          : "GitHub accounts only",
+      () => openRemoval(),
+    ],
   ],
   pinmon: [
     ["Evolution", "Star", () => syncLabel, () => openJournal()],
@@ -266,6 +275,7 @@ addEventListener("keydown", (e) => {
     evolution.open ||
     journal.open ||
     publication.open ||
+    removal.open ||
     badges.open ||
     world.open
   )
@@ -314,7 +324,8 @@ setInterval(() => {
   const hint = pad ? "✚ Browse　 Ⓐ Select　 Ⓑ Back" : keyboardHint;
   if (q("footer").textContent !== hint) q("footer").textContent = hint;
   if (!x && !y && !press.a && !press.b) return;
-  if (publication.open) publishInput(x, y, press.a, press.b);
+  if (removal.open) removalInput(x, y, press.a, press.b);
+  else if (publication.open) publishInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);
   else if (world.open) worldInput(x, y, press.a, press.b);
   else if (journal.open) journalInput(x, y, press.a, press.b);
