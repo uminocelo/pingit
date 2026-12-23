@@ -25,6 +25,7 @@ function canReveal() {
     !journal.open &&
     !world.open &&
     !publication.open &&
+    !removal.open &&
     !badges.open &&
     !document.hidden &&
     !modal.open &&

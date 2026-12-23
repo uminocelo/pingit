@@ -11,6 +11,8 @@
 !sharing.mjs
 !publish.js
 !hub.js
+!removal.js
+!limits.mjs
 !pingo-*/
 pingo-*/**
 !pingo-*/*.html

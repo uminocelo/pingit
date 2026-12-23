@@ -1,4 +1,6 @@
 import { createSharing } from "./sharing.mjs";
+import { clientAddress, createLimiter, proxyHops } from "./limits.mjs";
+import { deleteProfile, purgeNicknames, retainNickname } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
 import { createAtlas } from "./evolution/atlas.mjs";
 import { catalog, publicDataClient, languageCount } from "./public-data.mjs";
@@ -19,6 +21,13 @@ if (protocol !== "https:" && !["localhost", "127.0.0.1"].includes(hostname))
   throw Error("Set HTTPS APP_URL");
 const callback = origin + "/auth/callback";
 const enabled = Boolean(id && secret);
+const hops = proxyHops(process.env.TRUST_PROXY);
+if (import.meta.main && protocol === "https:" && !hops)
+  console.warn(
+    "TRUST_PROXY is not set. Behind a proxy all visitors share one rate limit.",
+  );
+const limitSignIn = createLimiter(20, 600000);
+const limitSync = createLimiter(120, 600000);
 const random = () => randomBytes(32).toString("base64url");
 
 const db = new DatabaseSync(process.env.DB_PATH || "pingit.sqlite");
@@ -44,6 +53,9 @@ const remove = db.prepare("DELETE FROM sessions WHERE hash=?");
 const cleanup = db.prepare("DELETE FROM sessions WHERE expires<=?");
 cleanup.run(Date.now());
 setInterval(() => cleanup.run(Date.now()), 60000).unref();
+purgeNicknames(db);
+setInterval(() => purgeNicknames(db), 3600000).unref();
+const health = db.prepare("SELECT count(*) FROM github_pause");
 const welcome = readFileSync(new URL("login.html", import.meta.url), "utf8");
 const files = new Map();
 function add(dir, names) {
@@ -54,7 +66,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js publish.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js publish.js removal.js hub.js",
 );
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
@@ -98,6 +110,20 @@ export function createPingitServer() {
       res.writeHead(status, { "Content-Type": type + "; charset=utf-8" });
       res.end(data);
     };
+    if (req.url === "/healthz") {
+      try {
+        health.get();
+        return send(200, "ok");
+      } catch {
+        return send(503, "database unavailable");
+      }
+    }
+    // Returns whole minutes to wait, or 0 when the request may continue.
+    const limited = (take) => {
+      const wait = take(clientAddress(req, hops));
+      if (wait) res.setHeader("Retry-After", wait);
+      return Math.ceil(wait / 60);
+    };
     const redirect = (url) => {
       res.setHeader("Location", url);
       send(303);
@@ -130,6 +156,7 @@ export function createPingitServer() {
           db.prepare(
             "INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET login=excluded.login",
           ).run(profile, data.user.login);
+          if (!data.user.id) retainNickname(db, profile);
         }
         db.prepare("INSERT INTO sessions VALUES(?,?,?,?,?)").run(
           digest(token),
@@ -162,6 +189,17 @@ export function createPingitServer() {
       const path = url.pathname === "/" ? "/index.html" : url.pathname;
       if (path === "/api/sharing" || path.startsWith("/p/")) {
         return sharing(req, res, url, valid ? session : null, send);
+      }
+      if (path === "/api/account") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "DELETE") return send(405);
+        if (req.headers.origin !== origin || !session.user.verified)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        deleteProfile(db, session.profile);
+        replace({}, 0);
+        return send(204);
       }
       if (path === "/api/pinmon/reveal") {
         if (!valid || !session.user) return send(401);
@@ -220,6 +258,7 @@ export function createPingitServer() {
         if (req.method !== (refresh ? "POST" : "GET")) return send(405);
         if (refresh) {
           if (req.headers.origin !== origin) return send(403);
+          if (limited(limitSync)) return send(429);
           sync.schedule(session.profile, true);
         }
         const result = sync.pinmon(session.profile);
@@ -240,6 +279,7 @@ export function createPingitServer() {
           );
         if (req.method !== "POST") return send(405);
         if (req.headers.origin !== origin) return send(403);
+        if (limited(limitSync)) return send(429);
         const result = sync.schedule(
           session.profile,
           path === "/api/evolution/refresh",
@@ -255,10 +295,17 @@ export function createPingitServer() {
         replace({}, 0);
         return send(204);
       }
-      function gate(error = "") {
+      const slowDown = (minutes) =>
+        gate(
+          "Too many sign-ins from your network. Try again in " +
+            minutes +
+            (minutes === 1 ? " minute." : " minutes."),
+          429,
+        );
+      function gate(error = "", status = 200) {
         res.setHeader("Referrer-Policy", "same-origin");
         return send(
-          200,
+          status,
           welcome
             .replace(
               "<!--error-->",
@@ -281,6 +328,8 @@ export function createPingitServer() {
           )
         )
           return send(415);
+        const wait = limited(limitSignIn);
+        if (wait) return slowDown(wait);
         let body = "";
         for await (const chunk of req) {
           body += chunk;
@@ -351,7 +400,14 @@ export function createPingitServer() {
         if (protocol === "http:" && req.headers.host !== new URL(origin).host)
           return redirect(origin + "/auth/login");
 
-        if (db.prepare("SELECT count(*) AS n FROM sessions").get().n >= 10000)
+        const wait = limited(limitSignIn);
+        if (wait) return slowDown(wait);
+        // Count unfinished sign-ins only, so nickname sessions cannot fill it.
+        if (
+          db
+            .prepare("SELECT count(*) AS n FROM sessions WHERE profile IS NULL")
+            .get().n >= 10000
+        )
           return send(503, "Try later");
         const state = random(),
           verifier = random();

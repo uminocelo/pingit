@@ -34,6 +34,22 @@ const commitQuery = `query Commits($id:ID!,$from:DateTime!,$to:DateTime!){
 // Only expose specific public operations. Never accept an arbitrary URL.
 export function publicDataClient(token, request = fetch) {
   const credential = token?.trim();
+  // Unverified previews stop at a fifth of GitHub's allowance, leaving the
+  // rest for verified players. REST and GraphQL have separate allowances.
+  const quota = new Map();
+  function reserve(expectedId, resource) {
+    const seen = quota.get(resource);
+    if (
+      !expectedId &&
+      seen &&
+      seen.remaining < seen.limit / 5 &&
+      seen.reset * 1000 > Date.now()
+    )
+      throw Object.assign(Error("GitHub allowance reserved"), {
+        reserved: true,
+        resetAt: seen.reset,
+      });
+  }
   async function get(url, options) {
     const response = await request(url, {
       ...options,
@@ -46,6 +62,15 @@ export function publicDataClient(token, request = fetch) {
         "User-Agent": "Pingit-public-data",
       },
     });
+    const [limit, remaining, reset] = ["limit", "remaining", "reset"].map(
+      (name) => Number(response.headers.get("x-ratelimit-" + name) ?? NaN),
+    );
+    if ([limit, remaining, reset].every(Number.isFinite))
+      quota.set(url.pathname === "/graphql" ? "graphql" : "core", {
+        limit,
+        remaining,
+        reset,
+      });
     const body = response.ok ? await response.json() : null;
     const limited = body?.errors?.some(
       (e) => e.type === "RATE_LIMITED" || e.extensions?.code === "RATE_LIMITED",
@@ -124,6 +149,7 @@ export function publicDataClient(token, request = fetch) {
       hasProfile = false;
     let page = 1;
     while (page !== null) {
+      reserve(expectedId, "core");
       const { repositories, nextPage } = await repositoryPage(
         login,
         page,
@@ -131,6 +157,7 @@ export function publicDataClient(token, request = fetch) {
       );
       for (const repo of repositories) {
         if (repo.fork || seen.has(repo.id)) continue;
+        reserve(expectedId, "core");
         seen.add(repo.id);
         stars += repo.stars;
         const name = repo.name.toLowerCase();
@@ -213,6 +240,7 @@ export function publicDataClient(token, request = fetch) {
       !/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i.test(login)
     )
       throw Error("Invalid GitHub username");
+    reserve(expectedId, "graphql");
     const { user } = await graphql(
       "query Account($login:String!){user(login:$login){id databaseId createdAt}}",
       { login },
@@ -233,6 +261,7 @@ export function publicDataClient(token, request = fetch) {
       if (!value) throw Error("Incomplete GitHub commit coverage");
     };
     async function windowCounts(start, stop) {
+      reserve(expectedId, "graphql");
       const { node } = await graphql(commitQuery, {
         id: user.id,
         from: iso(start),

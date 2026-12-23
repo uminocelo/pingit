@@ -3,6 +3,7 @@ import { stages, languageTraits } from "./evolution/progression.mjs";
 import { migrate, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
+const nicknameQueue = 50;
 const minute = 60000,
   day = 24 * 60 * minute;
 // Single Compose server. Jobs stay queued in SQLite until one complete
@@ -18,7 +19,13 @@ export function createSync(db, client, now = Date.now) {
  ON CONFLICT(profile) DO UPDATE SET due=excluded.due,cooldown=excluded.cooldown,failure=NULL,attempts=0`);
   const next =
     db.prepare(`SELECT c.profile,p.login,c.attempts FROM evolution_cache c JOIN profiles p ON p.id=c.profile
- WHERE c.due<=? ORDER BY c.due LIMIT 1`);
+ WHERE c.due<=? ORDER BY c.profile LIKE 'github:%' DESC,c.due LIMIT 1`);
+  const queued = db.prepare(
+    "SELECT count(*) AS n FROM evolution_cache WHERE due IS NOT NULL AND profile LIKE 'nickname:%'",
+  );
+  // Previews are open to anyone, so they cannot crowd out verified players.
+  const full = (profile) =>
+    !profile.startsWith("github:") && queued.get().n >= nicknameQueue;
   const failure = db.prepare(
     "UPDATE evolution_cache SET due=?,attempts=attempts+1,failure=? WHERE profile=?",
   );
@@ -112,11 +119,13 @@ export function createSync(db, client, now = Date.now) {
           ? retryAt > time
             ? "waiting"
             : "queued"
-          : row?.failure
-            ? "failed"
-            : row?.synced != null
-              ? "ready"
-              : "empty";
+          : (row?.synced == null || time - row.synced >= day) && full(profile)
+            ? "busy"
+            : row?.failure
+              ? "failed"
+              : row?.synced != null
+                ? "ready"
+                : "empty";
 
     return {
       state,
@@ -142,6 +151,7 @@ export function createSync(db, client, now = Date.now) {
       client.configured &&
       row?.due == null &&
       !(row?.cooldown > time) &&
+      !full(profile) &&
       (manual || row?.synced == null || time - row.synced >= day)
     ) {
       enqueue.run(profile, time, time + 5 * minute);
@@ -170,6 +180,7 @@ export function createSync(db, client, now = Date.now) {
       const limited = error.status === 429 || error.status === 403;
       const retryable =
         limited ||
+        error.reserved ||
         error.status >= 500 ||
         error.name === "TimeoutError" ||
         error.cause?.code;
@@ -180,7 +191,7 @@ export function createSync(db, client, now = Date.now) {
         (Number(error.resetAt) || 0) * 1000,
       );
       if (limited) defer.run(waitUntil);
-      outcome = limited ? "rate-limit" : "incomplete";
+      outcome = limited || error.reserved ? "rate-limit" : "incomplete";
       failure.run(
         retryable && attempts < 2 ? waitUntil : null,
         outcome,

@@ -4,6 +4,13 @@
 
 - Play the hub, Tamagotchi and Skyrunner with a controller, including
   Three skies. Optional vibration is in Settings.
+- Delete a verified account and its public links from Profile. Nickname data
+  expires 60 days after the last sign-in.
+- Host Pingit publicly with per-address limits, a protected GitHub allowance,
+  a health check and a [hosting guide](HOSTING.md). Set TRUST_PROXY when
+  running behind a proxy.
+- The database moves to schema 7. Back it up before upgrading, since older
+  versions cannot open it.
 - Browser checks run in CI and must pass before a container is published.
 
 ## v0.1.0 · First stable release

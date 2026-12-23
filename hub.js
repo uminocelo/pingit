@@ -98,6 +98,7 @@ function route() {
     return;
   }
   if (publication.open) publication.close();
+  if (removal.open) removal.close();
   if (badges.open) badges.close();
   if (world.open) world.close();
   if (journal.open) journal.close();
@@ -187,6 +188,7 @@ function showSync() {
     syncing: "Syncing GitHub…",
     waiting: failure === "incomplete" ? "Retry scheduled" : "GitHub rate limit",
     failed: "Sync failed",
+    busy: "Preview queue is full. Try again later",
     ready: stale ? "Update due" : "Up to date",
     offline: "Could not reach Pingit",
   };

@@ -51,7 +51,12 @@ A username match cannot prove ownership. Only copy your own save.
 The old Skyrunner device record has no username and stays in standalone play. Browser storage is visible to anyone
 with access to this browser profile. Use separate browser profiles for privacy.
 
-Run `node --test identity.test.mjs` with Node 24 for isolated session tests.
+**Profile → Delete account** removes a verified player's server data, ends
+every session and disables public links. Browser saves go only if selected.
+To run Pingit on a public address, follow the [hosting guide](HOSTING.md).
+
+Run `node --test hosting.test.mjs` for limits, retention and deletion tests,
+and `node --test identity.test.mjs` with Node 24 for isolated session tests.
 
 ## Public GitHub data for evolution
 
@@ -103,7 +108,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 6 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 7 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -113,6 +118,8 @@ unlocks to verified profiles so players can collect postcards before their
 first sync. Version 5 grants eligible badges from the last complete verified
 snapshot and preserves existing unlock times. Version 6 adds an empty
 sharing table. No profile is published during the upgrade.
+Version 7 records when each nickname preview expires, 60 days after its last
+sign-in. Existing previews start a full period at the upgrade.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new stages once and complete the queued job atomically.

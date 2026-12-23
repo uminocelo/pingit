@@ -48,6 +48,9 @@ function awardBadges(db, profile, data, synced) {
     if (earned) insert.run(profile, reward, synced);
 }
 
+// A nickname session lasts 30 days. Keep its data 30 more after that.
+const nicknameRetention = 60 * 86400000;
+
 const migrations = [
   // Adopt the unversioned M1 schema without replacing active sessions.
   (db) =>
@@ -133,10 +136,59 @@ const migrations = [
     handle INTEGER NOT NULL CHECK(handle IN (0,1)),
     xp INTEGER NOT NULL CHECK(xp IN (0,1))
   ) STRICT;`),
+  // Nickname previews expire. Existing ones get a full retention period.
+  (db) => {
+    db.exec(`CREATE TABLE nickname_expiry(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'nickname:%'),
+      expires INTEGER NOT NULL
+    ) STRICT;`);
+    db.prepare(
+      "INSERT INTO nickname_expiry SELECT id,? FROM profiles WHERE id LIKE 'nickname:%'",
+    ).run(Date.now() + nicknameRetention);
+  },
 ];
 
+export function retainNickname(db, profile, now = Date.now()) {
+  db.prepare(
+    "INSERT INTO nickname_expiry VALUES(?,?) ON CONFLICT(profile) DO UPDATE SET expires=excluded.expires",
+  ).run(profile, now + nicknameRetention);
+}
+
+// Children first. Every table that references a profile must be listed.
+function erase(db, profile) {
+  for (const table of [
+    "sessions",
+    "sharing",
+    "unlocks",
+    "stage_history",
+    "pinmons",
+    "public_snapshots",
+    "evolution_cache",
+    "nickname_expiry",
+  ])
+    db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
+  db.prepare("DELETE FROM profiles WHERE id=?").run(profile);
+}
+export function deleteProfile(db, profile) {
+  transaction(db, () => erase(db, profile));
+}
+export function purgeNicknames(db, now = Date.now()) {
+  const expired = db
+    .prepare(
+      `SELECT profile FROM nickname_expiry n WHERE expires<=? AND NOT EXISTS
+ (SELECT 1 FROM sessions s WHERE s.profile=n.profile AND s.expires>?) LIMIT 500`,
+    )
+    .all(now, now);
+  if (expired.length)
+    transaction(db, () => {
+      for (const { profile } of expired) erase(db, profile);
+    });
+  return expired.length;
+}
+
 export function migrate(db) {
-  db.exec("PRAGMA foreign_keys=ON");
+  // Overwrite deleted rows instead of leaving them in free pages.
+  db.exec("PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON");
   transaction(db, () => {
     const { user_version: version } = db.prepare("PRAGMA user_version").get();
     if (version > migrations.length)
