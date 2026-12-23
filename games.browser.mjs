@@ -7,7 +7,12 @@ import { migrate, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
-const origin = "http://127.0.0.1:18757";
+// Pass "controller" for the gamepad journey. Each journey has its own port
+// and database, so both can run at the same time.
+const journey = process.argv[2] ?? "main";
+assert.ok(["main", "controller"].includes(journey));
+const port = journey === "main" ? 18757 : 18758;
+const origin = "http://127.0.0.1:" + port;
 const directory = mkdtempSync(join(tmpdir(), "test-evo-"));
 const file = join(directory, "demo.sqlite");
 Object.assign(process.env, {
@@ -79,12 +84,13 @@ function seed(i, total) {
 }
 const server = (await import("./server.mjs"))
   .createPingitServer()
-  .listen(18757, "127.0.0.1");
+  .listen(port, "127.0.0.1");
 const b = await chromium.launch();
 try {
   const errors = [];
-  async function open(i, url = "", options = {}) {
+  async function open(i, url = "", options = {}, setup) {
     const ctx = await b.newContext(options);
+    if (setup) await ctx.addInitScript(setup);
     await ctx.addCookies([
       { name: "pingo_sid", value: String(i), url: origin },
     ]);
@@ -97,293 +103,450 @@ try {
     await p.goto(origin + "/" + url);
     return p;
   }
-  seed(1, 1673.5);
-  db.exec("UPDATE stage_history SET revealed_at=earned_at");
-  const p = await open(1);
-  await p.waitForFunction(() => currentStage === 1);
-  async function explore(page) {
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("ArrowDown");
-    await page.keyboard.press("Enter");
-    const world = page.locator("#world");
-    await world.locator(".world-grid button").first().waitFor();
-    assert.equal(await world.locator(".world-grid button").count(), 6);
-    await page.keyboard.press("ArrowRight");
-    assert.match(
-      await page.evaluate(() => document.activeElement.textContent),
-      /Functional/,
-    );
-    await world.getByRole("button", { name: /^Concurrent/ }).click();
-    await world.getByRole("searchbox").fill("elix");
-    await world.getByRole("button", { name: /Elixir/ }).click();
-    await world.getByRole("button", { name: "Gleam", exact: true }).click();
-    await world.getByRole("link").waitFor();
-    assert.equal(await world.locator("h2").innerText(), "Gleam");
-    await world.locator("#world-back").click();
-    await world.getByRole("link").waitFor();
-    await world.locator("#world-back").click();
-    assert.equal(await world.getByRole("searchbox").inputValue(), "elix");
-    await world.locator("#world-back").click();
-    await world.getByRole("button", { name: /All languages/ }).click();
-    await world.getByRole("button", { name: /Next/ }).click();
-    assert.match(await world.locator("[role=status]").innerText(), /11–20/);
-    await world.getByRole("searchbox").fill("C++");
-    await world
-      .locator(".world-results button")
-      .filter({ hasText: /^C\+\+1983/ })
-      .click();
-    await world.getByRole("link").waitFor();
-    await world.locator("#world-close").click();
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowUp");
-  }
-  await p.keyboard.press("ArrowLeft");
-  await p.keyboard.press("Enter");
-  await p.locator("#journal[open]").waitFor();
-  await p.locator("#views button").last().click();
-  assert.match(await p.locator("#report").innerText(), /\+2\.5 XP/);
-  assert.match(
-    await p.locator("#report").innerText(),
-    /2026 public commits\s*\+5/,
-  );
-  assert.match(await p.locator("#report").innerText(), /same time window/);
-  await p.keyboard.press("Escape");
-  await p.keyboard.press("ArrowRight");
-  await explore(p);
-  for (const key of ["ArrowLeft", "ArrowLeft", "ArrowDown", "Enter"])
-    await p.keyboard.press(key);
-  await p.locator("#badges[open]").waitFor();
-  assert.equal(await p.locator("#medals button").count(), 6);
-  assert.equal(await p.locator('#medals [aria-disabled="false"]').count(), 2);
-  await p.locator('[data-badge="pages"]').press("Enter");
-  assert.equal(await p.locator("#pin").isVisible(), false);
-  await p.locator('[data-badge="languages-10"]').click();
-  await p.locator("#pin .insignia").waitFor();
-  await p.keyboard.press("Escape");
-  await p.keyboard.press("ArrowDown");
-  await p.keyboard.press("Enter");
-  await p.locator("#share-preview").waitFor();
-  assert.match(await p.locator("#share-info").innerText(), /Private/);
-  assert.equal(await p.locator("#share-handle").isChecked(), false);
-  await p.locator("#share-handle").check();
-  await p.locator("#share-xp").check();
-  await p.locator("#share-action").click();
-  await p.locator("#share-links").waitFor();
-  await p.locator("#share-preview").waitFor();
-  const url = await p.locator("#share-url").inputValue();
-  assert.equal(
-    await p.locator("#share-code").inputValue(),
-    "[![My pinmon](" + url + "/card.svg)](" + url + ")",
-  );
-  const visitor = await b.newPage({ viewport: { width: 375, height: 740 } });
-  await visitor.goto(url);
-  assert.match(await visitor.locator("main").innerText(), /@tester1/);
-  assert.match(await visitor.locator("main").innerText(), /1,697.5 XP/);
-  await visitor.goto(url + "/card.svg");
-  assert.equal(
-    await visitor.evaluate(() => document.documentElement.localName),
-    "svg",
-  );
-  await p.locator("#share-action").click();
-  await p.locator("#share-links").waitFor({ state: "hidden" });
-  await p.locator("#share-preview").waitFor();
-  assert.match(await p.locator("#share-info").innerText(), /Private/);
-  assert.equal((await visitor.reload()).status(), 404);
-  await visitor.close();
-  await p.keyboard.press("Escape");
-  await p.reload();
-  await p.locator("#pin .insignia").waitFor();
-  await p.evaluate(async () => {
-    const db = await new Promise((resolve) => {
-      const req = indexedDB.open("pingo-tamagotchi", 1);
-      req.onupgradeneeded = () => {
-        req.result.createObjectStore("pets");
-        req.result.createObjectStore("events");
-      };
-      req.onsuccess = () => resolve(req.result);
+  // Hub, both games and Three skies using only a scripted controller.
+  async function controllerJourney() {
+    seed(4, 600);
+    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    const page = await open(4, "", {}, () => {
+      window.__pad = null;
+      window.__rumbles = 0;
+      Navigator.prototype.getGamepads = () => [window.__pad];
     });
-    const tx = db.transaction(["pets", "events"], "readwrite");
-    tx.objectStore("pets").put({ ...hatch(Date.now()), xp: 42 }, "tester1");
-    tx.objectStore("events").put(true, ["tester1", "888"]);
-    await new Promise((resolve) => (tx.oncomplete = resolve));
-    db.close();
-    localStorage.pingoBest = 91;
-    localStorage["pingoBest:github:1"] = 11;
-  });
-  async function go(hash) {
-    await p.evaluate((h) => (location.hash = h), hash);
-  }
-  const game = () => p.frames()[1];
-  const progression = async () => {
-    const { earned, history, preview } = await p.evaluate(async () =>
-      (await fetch("/api/pinmon")).json(),
-    );
-    return { earned, history, preview };
-  };
-  const beforePlay = await progression();
-  assert.ok(beforePlay.earned);
-  await go("tamagotchi");
-  const pet = p.frameLocator("iframe");
-  await pet.locator("#copy").click();
-  await pet.locator("#pet image").waitFor();
-  await game().waitForFunction(
-    () => document.querySelector("#level").textContent === "LV 9",
-  );
-  const art = await pet.locator("#pet image").getAttribute("href");
-  assert.equal(
-    decodeURIComponent(art.split(",")[1]).replace(
-      'width="48" height="48" ',
-      "",
-    ),
-    await p.evaluate(() => poseArt(1)),
-  );
-  const saves = () =>
-    game().evaluate(async () => {
-      const tx = db.transaction(["pets", "events"]);
-      const get = (r) =>
-        new Promise((resolve) => (r.onsuccess = () => resolve(r.result)));
-      return Promise.all([
-        get(tx.objectStore("pets").get("tester1")),
-        get(tx.objectStore("pets").get("github:1")),
-        get(tx.objectStore("events").count()),
-      ]);
-    });
-  let [original, copy, count] = await saves();
-  assert.deepEqual(original, copy);
-  assert.equal(count, 2);
-  await pet.locator("#play").click();
-  await pet.locator("#message").filter({ hasText: "+1 skill point" }).waitFor();
-  await pet.locator("#feed").click();
-  await pet.locator("#message").filter({ hasText: "Yum!" }).waitFor();
-  assert.equal((await saves())[1].xp, original.xp + 2);
-  assert.deepEqual(await progression(), beforePlay);
-  await go("skyrunner");
-  await pet.locator("canvas").waitFor();
-  await game().waitForFunction(() => costume?.image.naturalWidth === 48);
-  assert.deepEqual(await game().evaluate(() => [costume.image.src, best]), [
-    art,
-    11,
-  ]);
-  async function runRoute(page) {
+    await page.route("https://api.github.com/**", (route) => route.abort());
+    const setPad = (down, axes = [0, 0]) =>
+      page.evaluate(
+        ([down, axes]) => {
+          window.__pad = down && {
+            index: 0,
+            connected: true,
+            mapping: "standard",
+            axes,
+            buttons: Array.from({ length: 16 }, (_, i) => ({
+              pressed: down.includes(i),
+            })),
+            vibrationActuator: {
+              playEffect: async () => void window.__rumbles++,
+            },
+          };
+        },
+        [down, axes],
+      );
+    const press = async (button) => {
+      await setPad([button]);
+      await page.waitForTimeout(90);
+      await setPad([]);
+      await page.waitForTimeout(90);
+    };
+    const [A, B, X, START, UP, DOWN, LEFT, RIGHT] = [
+      0, 1, 2, 9, 12, 13, 14, 15,
+    ];
     const frame = page.frameLocator("iframe");
+    const inGame = (fn) => page.frames()[1].evaluate(fn);
+    const item = () => page.evaluate(() => list()[positions[category]][0]);
+    const goHome = async () => {
+      await setPad([B]);
+      await page.waitForSelector("iframe", { state: "detached" });
+      const before = await item();
+      await page.waitForTimeout(150);
+      assert.equal(await item(), before);
+      assert.equal(await page.evaluate(() => modal.open), false);
+      await setPad([]);
+      await page.waitForTimeout(90);
+    };
+    await page.waitForFunction(() => currentStage === 1);
+    await setPad([]);
+    // Holding a direction repeats, then stops at the last category entry.
+    await setPad([DOWN]);
+    await page.waitForFunction(() => positions[category] === 2);
+    await setPad([]);
+    await press(UP);
+    assert.match(await page.locator("footer").innerText(), /Ⓐ Select/);
+    assert.equal(await item(), "Pingit Skyrunner");
+
+    // Keep A down through launch. It must not start the climb.
+    await setPad([A]);
     await frame.locator("#route").waitFor();
-    const sky = page.frames()[1];
-    // Align three ledges so the real jump loop can run without timed input.
-    await sky.evaluate(() => {
+    await page.waitForTimeout(250);
+    assert.equal(await inGame(() => mode), "ready");
+    await setPad([]);
+    await page.waitForTimeout(90);
+    await inGame(() => {
       for (const [i, island] of state.islands.entries()) {
         island.x = 200;
         island.y = i * 90;
       }
     });
-    await frame.locator("#route").click();
+    await press(DOWN);
+    await press(DOWN);
+    assert.equal(await inGame(() => document.activeElement.id), "route");
+    await press(A);
     for (const answer of [".erl", ".ex", ".gleam"]) {
       await frame.locator("#stop").waitFor();
-      if (answer === ".erl") {
-        await frame.getByRole("button", { name: ".ex", exact: true }).click();
-        assert.match(await frame.locator("#task").innerText(), /Try again/);
+      await page.waitForTimeout(90);
+      const button = frame.getByRole("button", { name: answer, exact: true });
+      for (let i = 0; i < 3; i++) {
+        if (await button.evaluate((b) => b === document.activeElement)) break;
+        await press(RIGHT);
       }
-      await frame.getByRole("button", { name: answer, exact: true }).click();
+      await press(A);
     }
     await frame.getByText("Keep climbing").waitFor();
-    assert.match(await frame.locator("#task").innerText(), /collected/);
-    return sky.evaluate(() => score());
+    await press(A);
+    assert.equal(await inGame(() => mode), "play");
+    // Leave the climb in a safe state, then steer and use a stored item.
+    await inGame(() => {
+      state.y = state.top;
+      state.v = 0;
+      state.flight = 360;
+    });
+    const x = await inGame(() => state.x);
+    await setPad([], [0.8, 0]);
+    await page.waitForTimeout(120);
+    assert.equal(await inGame(() => direction()), 1);
+    assert.notEqual(await inGame(() => state.x), x);
+    await setPad([]);
+    await inGame(() => {
+      state.flight = 0;
+      state.bag = [1, 0, 0];
+    });
+    await press(X);
+    assert.equal(await inGame(() => state.bag[0]), 0);
+    await press(START);
+    assert.equal(await inGame(() => mode), "paused");
+    await press(START);
+    await inGame(() => (state.flight = 360));
+    assert.equal(await inGame(() => mode), "play");
+    await setPad(null);
+    await page.waitForTimeout(120);
+    assert.equal(await inGame(() => mode), "paused");
+    await setPad([]);
+    await goHome();
+
+    await press(UP);
+    assert.equal(await item(), "Pingit Tamagotchi");
+    await press(A);
+    await frame.locator("#stats progress").first().waitFor();
+    await page.waitForTimeout(90);
+    await press(DOWN);
+    const focused = () => inGame(() => document.activeElement.id);
+    assert.equal(await focused(), "feed");
+    await press(RIGHT);
+    assert.equal(await focused(), "play");
+    await press(A);
+    await frame.locator("#message").filter({ hasText: "+1" }).waitFor();
+    await press(LEFT);
+    await press(A);
+    await frame.locator("#message").filter({ hasText: "Yum!" }).waitFor();
+    assert.ok((await page.evaluate(() => window.__rumbles)) >= 2);
+    // Two points buy Picnic. Focus must survive the redrawn skill tree.
+    const inTree = () =>
+      inGame(() => !!document.activeElement.closest("#tree"));
+    for (const step of [RIGHT, RIGHT, RIGHT, UP, UP])
+      if (!(await inTree())) await press(step);
+    assert.equal(await inTree(), true);
+    await press(A);
+    await frame.locator("#message").filter({ hasText: "unlocked" }).waitFor();
+    assert.equal(await focused(), "feed");
+    await goHome();
+    await page.context().close();
   }
-  const firstScore = await runRoute(p);
-  assert.equal(await game().evaluate(() => echo > 0 && ripple > 0), true);
-  await go("");
-  await p.waitForSelector("iframe", { state: "detached" });
-  await go("skyrunner");
-  assert.equal(await runRoute(p), firstScore);
-  assert.match(await pet.locator("#task").innerText(), /already collected/);
-  assert.deepEqual(await progression(), beforePlay);
-  await go("");
-  await p.waitForSelector("iframe", { state: "detached" });
-  await p.keyboard.press("ArrowRight");
-  await p.keyboard.press("ArrowDown");
-  await p.keyboard.press("Enter");
-  await p.waitForSelector(".postcard");
-  await p.keyboard.press("Escape");
-  await go("tamagotchi");
-  await pet.locator("#pet image").waitFor();
-  await game().waitForFunction(
-    () => document.querySelector("#level").textContent === "LV 9",
-  );
-  assert.equal(await pet.locator("#legacy").isVisible(), false);
-  await game().evaluate(
-    () =>
-      new Promise((resolve) => {
-        const tx = db.transaction("pets", "readwrite");
-        tx.objectStore("pets").delete("github:1");
-        tx.oncomplete = resolve;
-      }),
-  );
-  await go("");
-  await p.waitForSelector("iframe", { state: "detached" });
-  await go("tamagotchi");
-  await pet.locator("#fresh").click();
-  await game().waitForFunction(
-    () => document.querySelector("#level").textContent === "LV 1",
-  );
-  const after = await saves();
-  assert.deepEqual(after[0], original);
-  assert.equal(after[1].xp, 0);
-  const direct = await p.context().newPage();
-  await direct.goto(origin + "/pingo-skyrunner/index.html");
-  assert.equal(await direct.evaluate(() => best), 91);
-  await direct.goto(origin + "/pingo-tamagotchi/index.html");
-  assert.equal(await direct.locator("#pet path").count(), 3);
-  assert.equal(await direct.evaluate(() => window.pingitProfile), undefined);
-  seed(2, null);
-  db.exec("UPDATE stage_history SET revealed_at=earned_at");
-  await p
-    .context()
-    .addCookies([{ name: "pingo_sid", value: "2", url: origin }]);
-  await p.evaluate(() => recheck());
-  await p.waitForFunction(
-    () => window.location.hash === "" && account?.saveKey === "github:2",
-  );
-  await go("skyrunner");
-  await pet.locator("canvas").waitFor();
-  assert.equal(await game().evaluate(() => best), 0);
-  assert.equal(await runRoute(p), firstScore);
-  assert.equal((await progression()).earned, null);
-  const nick = "nickname:tester1";
-  db.prepare("INSERT INTO profiles VALUES(?,?)").run(nick, "tester1");
-  db.prepare("INSERT INTO sessions(hash,profile,expires) VALUES(?,?,?)").run(
-    createHash("sha256").update("3").digest("hex"),
-    nick,
-    Date.now() + 100000,
-  );
-  const mobile = await open(3, "#skyrunner", {
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-  });
-  assert.equal(await runRoute(mobile), firstScore);
-  assert.equal(await mobile.evaluate(() => hasPostcard()), true);
-  assert.equal(
-    db
-      .prepare("SELECT count(*) n FROM unlocks WHERE reward='first-route'")
-      .get().n,
-    2,
-  );
-  await mobile.locator("#game button").tap();
-  await mobile.locator("nav button").nth(2).tap();
-  await mobile.locator("nav button").nth(1).tap();
-  const entry = mobile.locator("section button").nth(1);
-  await entry.tap();
-  await entry.tap();
-  await mobile.locator("#badges[open]").waitFor();
-  assert.equal(
-    await mobile.locator('#medals [aria-disabled="true"]').count(),
-    6,
-  );
-  assert.match(await mobile.locator("#badge-status").innerText(), /Preview/);
-  await mobile.context().close();
-  await p.evaluate(() => logout());
-  await p.waitForFunction(() => document.title.includes("Welcome"));
-  await p.waitForSelector("iframe", { state: "detached" });
-  assert.deepEqual(errors, []);
-  console.log("Game and atlas browser checks passed");
+  if (journey === "controller") {
+    await controllerJourney();
+    assert.deepEqual(errors, []);
+    console.log("Controller browser checks passed");
+  } else await mainJourney();
+  async function mainJourney() {
+    seed(1, 1673.5);
+    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    const p = await open(1);
+    await p.waitForFunction(() => currentStage === 1);
+    async function explore(page) {
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      const world = page.locator("#world");
+      await world.locator(".world-grid button").first().waitFor();
+      assert.equal(await world.locator(".world-grid button").count(), 6);
+      await page.keyboard.press("ArrowRight");
+      assert.match(
+        await page.evaluate(() => document.activeElement.textContent),
+        /Functional/,
+      );
+      await world.getByRole("button", { name: /^Concurrent/ }).click();
+      await world.getByRole("searchbox").fill("elix");
+      await world.getByRole("button", { name: /Elixir/ }).click();
+      await world.getByRole("button", { name: "Gleam", exact: true }).click();
+      await world.getByRole("link").waitFor();
+      assert.equal(await world.locator("h2").innerText(), "Gleam");
+      await world.locator("#world-back").click();
+      await world.getByRole("link").waitFor();
+      await world.locator("#world-back").click();
+      assert.equal(await world.getByRole("searchbox").inputValue(), "elix");
+      await world.locator("#world-back").click();
+      await world.getByRole("button", { name: /All languages/ }).click();
+      await world.getByRole("button", { name: /Next/ }).click();
+      assert.match(await world.locator("[role=status]").innerText(), /11–20/);
+      await world.getByRole("searchbox").fill("C++");
+      await world
+        .locator(".world-results button")
+        .filter({ hasText: /^C\+\+1983/ })
+        .click();
+      await world.getByRole("link").waitFor();
+      await world.locator("#world-close").click();
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("ArrowUp");
+    }
+    await p.keyboard.press("ArrowLeft");
+    await p.keyboard.press("Enter");
+    await p.locator("#journal[open]").waitFor();
+    await p.locator("#views button").last().click();
+    assert.match(await p.locator("#report").innerText(), /\+2\.5 XP/);
+    assert.match(
+      await p.locator("#report").innerText(),
+      /2026 public commits\s*\+5/,
+    );
+    assert.match(await p.locator("#report").innerText(), /same time window/);
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("ArrowRight");
+    await explore(p);
+    for (const key of ["ArrowLeft", "ArrowLeft", "ArrowDown", "Enter"])
+      await p.keyboard.press(key);
+    await p.locator("#badges[open]").waitFor();
+    assert.equal(await p.locator("#medals button").count(), 6);
+    assert.equal(await p.locator('#medals [aria-disabled="false"]').count(), 2);
+    await p.locator('[data-badge="pages"]').press("Enter");
+    assert.equal(await p.locator("#pin").isVisible(), false);
+    await p.locator('[data-badge="languages-10"]').click();
+    await p.locator("#pin .insignia").waitFor();
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    await p.locator("#share-preview").waitFor();
+    assert.match(await p.locator("#share-info").innerText(), /Private/);
+    assert.equal(await p.locator("#share-handle").isChecked(), false);
+    await p.locator("#share-handle").check();
+    await p.locator("#share-xp").check();
+    await p.locator("#share-action").click();
+    await p.locator("#share-links").waitFor();
+    await p.locator("#share-preview").waitFor();
+    const url = await p.locator("#share-url").inputValue();
+    assert.equal(
+      await p.locator("#share-code").inputValue(),
+      "[![My pinmon](" + url + "/card.svg)](" + url + ")",
+    );
+    const visitor = await b.newPage({ viewport: { width: 375, height: 740 } });
+    await visitor.goto(url);
+    assert.match(await visitor.locator("main").innerText(), /@tester1/);
+    assert.match(await visitor.locator("main").innerText(), /1,697.5 XP/);
+    await visitor.goto(url + "/card.svg");
+    assert.equal(
+      await visitor.evaluate(() => document.documentElement.localName),
+      "svg",
+    );
+    await p.locator("#share-action").click();
+    await p.locator("#share-links").waitFor({ state: "hidden" });
+    await p.locator("#share-preview").waitFor();
+    assert.match(await p.locator("#share-info").innerText(), /Private/);
+    assert.equal((await visitor.reload()).status(), 404);
+    await visitor.close();
+    await p.keyboard.press("Escape");
+    await p.reload();
+    await p.locator("#pin .insignia").waitFor();
+    await p.evaluate(async () => {
+      const db = await new Promise((resolve) => {
+        const req = indexedDB.open("pingo-tamagotchi", 1);
+        req.onupgradeneeded = () => {
+          req.result.createObjectStore("pets");
+          req.result.createObjectStore("events");
+        };
+        req.onsuccess = () => resolve(req.result);
+      });
+      const tx = db.transaction(["pets", "events"], "readwrite");
+      tx.objectStore("pets").put({ ...hatch(Date.now()), xp: 42 }, "tester1");
+      tx.objectStore("events").put(true, ["tester1", "888"]);
+      await new Promise((resolve) => (tx.oncomplete = resolve));
+      db.close();
+      localStorage.pingoBest = 91;
+      localStorage["pingoBest:github:1"] = 11;
+    });
+    async function go(hash) {
+      await p.evaluate((h) => (location.hash = h), hash);
+    }
+    const game = () => p.frames()[1];
+    const progression = async () => {
+      const { earned, history, preview } = await p.evaluate(async () =>
+        (await fetch("/api/pinmon")).json(),
+      );
+      return { earned, history, preview };
+    };
+    const beforePlay = await progression();
+    assert.ok(beforePlay.earned);
+    await go("tamagotchi");
+    const pet = p.frameLocator("iframe");
+    await pet.locator("#copy").click();
+    await pet.locator("#pet image").waitFor();
+    await game().waitForFunction(
+      () => document.querySelector("#level").textContent === "LV 9",
+    );
+    const art = await pet.locator("#pet image").getAttribute("href");
+    assert.equal(
+      decodeURIComponent(art.split(",")[1]).replace(
+        'width="48" height="48" ',
+        "",
+      ),
+      await p.evaluate(() => poseArt(1)),
+    );
+    const saves = () =>
+      game().evaluate(async () => {
+        const tx = db.transaction(["pets", "events"]);
+        const get = (r) =>
+          new Promise((resolve) => (r.onsuccess = () => resolve(r.result)));
+        return Promise.all([
+          get(tx.objectStore("pets").get("tester1")),
+          get(tx.objectStore("pets").get("github:1")),
+          get(tx.objectStore("events").count()),
+        ]);
+      });
+    let [original, copy, count] = await saves();
+    assert.deepEqual(original, copy);
+    assert.equal(count, 2);
+    await pet.locator("#play").click();
+    await pet
+      .locator("#message")
+      .filter({ hasText: "+1 skill point" })
+      .waitFor();
+    await pet.locator("#feed").click();
+    await pet.locator("#message").filter({ hasText: "Yum!" }).waitFor();
+    assert.equal((await saves())[1].xp, original.xp + 2);
+    assert.deepEqual(await progression(), beforePlay);
+    await go("skyrunner");
+    await pet.locator("canvas").waitFor();
+    await game().waitForFunction(() => costume?.image.naturalWidth === 48);
+    assert.deepEqual(await game().evaluate(() => [costume.image.src, best]), [
+      art,
+      11,
+    ]);
+    async function runRoute(page) {
+      const frame = page.frameLocator("iframe");
+      await frame.locator("#route").waitFor();
+      const sky = page.frames()[1];
+      // Align three ledges so the real jump loop can run without timed input.
+      await sky.evaluate(() => {
+        for (const [i, island] of state.islands.entries()) {
+          island.x = 200;
+          island.y = i * 90;
+        }
+      });
+      await frame.locator("#route").click();
+      for (const answer of [".erl", ".ex", ".gleam"]) {
+        await frame.locator("#stop").waitFor();
+        if (answer === ".erl") {
+          await frame.getByRole("button", { name: ".ex", exact: true }).click();
+          assert.match(await frame.locator("#task").innerText(), /Try again/);
+        }
+        await frame.getByRole("button", { name: answer, exact: true }).click();
+      }
+      await frame.getByText("Keep climbing").waitFor();
+      assert.match(await frame.locator("#task").innerText(), /collected/);
+      return sky.evaluate(() => score());
+    }
+    const firstScore = await runRoute(p);
+    assert.equal(await game().evaluate(() => echo > 0 && ripple > 0), true);
+    await go("");
+    await p.waitForSelector("iframe", { state: "detached" });
+    await go("skyrunner");
+    assert.equal(await runRoute(p), firstScore);
+    assert.match(await pet.locator("#task").innerText(), /already collected/);
+    assert.deepEqual(await progression(), beforePlay);
+    await go("");
+    await p.waitForSelector("iframe", { state: "detached" });
+    await p.keyboard.press("ArrowRight");
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    await p.waitForSelector(".postcard");
+    await p.keyboard.press("Escape");
+    await go("tamagotchi");
+    await pet.locator("#pet image").waitFor();
+    await game().waitForFunction(
+      () => document.querySelector("#level").textContent === "LV 9",
+    );
+    assert.equal(await pet.locator("#legacy").isVisible(), false);
+    await game().evaluate(
+      () =>
+        new Promise((resolve) => {
+          const tx = db.transaction("pets", "readwrite");
+          tx.objectStore("pets").delete("github:1");
+          tx.oncomplete = resolve;
+        }),
+    );
+    await go("");
+    await p.waitForSelector("iframe", { state: "detached" });
+    await go("tamagotchi");
+    await pet.locator("#fresh").click();
+    await game().waitForFunction(
+      () => document.querySelector("#level").textContent === "LV 1",
+    );
+    const after = await saves();
+    assert.deepEqual(after[0], original);
+    assert.equal(after[1].xp, 0);
+    const direct = await p.context().newPage();
+    await direct.goto(origin + "/pingo-skyrunner/index.html");
+    assert.equal(await direct.evaluate(() => best), 91);
+    await direct.goto(origin + "/pingo-tamagotchi/index.html");
+    assert.equal(await direct.locator("#pet path").count(), 3);
+    assert.equal(await direct.evaluate(() => window.pingitProfile), undefined);
+    seed(2, null);
+    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    await p
+      .context()
+      .addCookies([{ name: "pingo_sid", value: "2", url: origin }]);
+    await p.evaluate(() => recheck());
+    await p.waitForFunction(
+      () => window.location.hash === "" && account?.saveKey === "github:2",
+    );
+    await go("skyrunner");
+    await pet.locator("canvas").waitFor();
+    assert.equal(await game().evaluate(() => best), 0);
+    assert.equal(await runRoute(p), firstScore);
+    assert.equal((await progression()).earned, null);
+    const nick = "nickname:tester1";
+    db.prepare("INSERT INTO profiles VALUES(?,?)").run(nick, "tester1");
+    db.prepare("INSERT INTO sessions(hash,profile,expires) VALUES(?,?,?)").run(
+      createHash("sha256").update("3").digest("hex"),
+      nick,
+      Date.now() + 100000,
+    );
+    const mobile = await open(3, "#skyrunner", {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    assert.equal(await runRoute(mobile), firstScore);
+    assert.equal(await mobile.evaluate(() => hasPostcard()), true);
+    assert.equal(
+      db
+        .prepare("SELECT count(*) n FROM unlocks WHERE reward='first-route'")
+        .get().n,
+      2,
+    );
+    await mobile.locator("#game button").tap();
+    await mobile.locator("nav button").nth(2).tap();
+    await mobile.locator("nav button").nth(1).tap();
+    const entry = mobile.locator("section button").nth(1);
+    await entry.tap();
+    await entry.tap();
+    await mobile.locator("#badges[open]").waitFor();
+    assert.equal(
+      await mobile.locator('#medals [aria-disabled="true"]').count(),
+      6,
+    );
+    assert.match(await mobile.locator("#badge-status").innerText(), /Preview/);
+    await mobile.context().close();
+    await p.evaluate(() => logout());
+    await p.waitForFunction(() => document.title.includes("Welcome"));
+    await p.waitForSelector("iframe", { state: "detached" });
+    assert.deepEqual(errors, []);
+    console.log("Game and atlas browser checks passed");
+  }
 } finally {
   await b.close();
   server.close();

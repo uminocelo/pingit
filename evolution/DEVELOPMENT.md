@@ -84,7 +84,15 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 ### M7 · Browser tests in CI
 
 1. [x] 7.1 Run `games.browser.mjs` with a pinned Playwright and Chromium on pull requests, main and before publishing.
-2. [ ] 7.2 Script controller input in the browser checks with a fake `navigator.getGamepads`.
+2. [x] 7.2 Script controller input in the browser checks with a fake `navigator.getGamepads`.
+
+### M8 · Gamepad API
+
+1. [x] 8.1 Share a polling module with per-button edges, hold-to-repeat and disconnect detection.
+2. [x] 8.2 Play Skyrunner, including Three skies, with a controller. Pause on disconnect.
+3. [x] 8.3 Care for pinmon in Tamagotchi with directional focus.
+4. [x] 8.4 Ignore the launch press until release. Add vibration, its setting and on-screen hints.
+5. [ ] 8.5 Confirm the full journey once on a physical controller.
 
 ## Release checks
 
