@@ -73,6 +73,14 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 3. [x] Offer opt-in public profiles and README cards. Publish only approved display fields. Test revocation and cache expiry before shipping.
 4. [x] [Evaluate gameplay XP separately](GAMEPLAY-XP.md) after observing balance. Define reward caps and replay protection before allowing game actions to change evolution XP.
 
+### M6 · Stable release readiness
+
+1. [x] 6.1 Compare the two most recent complete verified GitHub snapshots in Evolution → History. Show net and per-source XP changes, including annual public commit differences. Preserve earned stages and the last comparison across failed syncs.
+2. [x] 6.2 Check contribution window boundaries, changing historical totals and coverage failures against recorded synthetic fixtures. Distinguish a changed response at the same cutoff from an advancing cutoff.
+3. [x] 6.3 Automate release checks for clean recursive checkouts, backup restoration and the packaged Docker image before deciding on a stable tag.
+4. [x] 6.4 Reject contradictory partial commit pages, verify restored XP comparisons and test both architecture manifests before tagging the Docker image.
+5. [x] 6.5 Complete stable release validation, changelog and release notes.
+
 ## Release checks
 
 - Run `node evolution/progression.test.mjs`, both games' `node test.js` suites and the new integration tests for sync, migration, sessions and route rewards. Use recorded synthetic fixtures in automated tests.

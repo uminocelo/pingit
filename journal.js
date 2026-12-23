@@ -34,6 +34,50 @@ function note(text) {
   p.textContent = text;
   report.append(p);
 }
+function syncChanges({ comparison, synced }) {
+  if (!comparison) {
+    note("XP changes will appear after two complete syncs.");
+    return;
+  }
+  const signed = (value) => (value > 0 ? "+" : "") + numeric(value);
+  note(
+    "Complete syncs · " +
+      dateLabel(comparison.since) +
+      " → " +
+      dateLabel(synced),
+  );
+  reportLine("Change in current XP", signed(comparison.total) + " XP");
+  const labels = {
+    repositories: "Repositories",
+    stars: "Stars",
+    commits: "Public commits",
+    languages: "Languages",
+    pages: "GitHub Pages",
+    profile: "Profile repository",
+  };
+  for (const [key, value] of Object.entries(comparison.xp)) {
+    if (value) reportLine(labels[key], signed(value) + " XP");
+  }
+  const { years, cutoffs } = comparison;
+  if (years.length && cutoffs) {
+    note(
+      "Commit cutoff · " +
+        (cutoffs.previous === cutoffs.current
+          ? cutoffs.current
+          : cutoffs.previous + " → " + cutoffs.current),
+    );
+  }
+  for (const { year, delta, window } of years) {
+    reportLine(year + " public commits", signed(delta));
+    if (window === "same")
+      note("GitHub revised the count for the same time window.");
+    else if (window === "advanced")
+      note(
+        "The window extended. Changes can include new activity and revisions.",
+      );
+    else note("Earlier cutoff unavailable. This change may include revisions.");
+  }
+}
 function renderReport() {
   const scroll = report.scrollTop;
   report.replaceChildren();
@@ -103,6 +147,7 @@ function renderReport() {
   } else {
     if (!earned) note("Sign in with GitHub to save your evolution history.");
     else {
+      syncChanges(snapshot);
       note("First recorded on Pingit");
       for (const stage of forms) {
         const event = history.find((h) => h.stage === stage);

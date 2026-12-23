@@ -177,3 +177,115 @@ test("worker metrics report outcomes and duration without identity or provider d
     assert.deepEqual(await s.tick(), { outcome, durationMs: 250 });
   }
 });
+
+test("only complete verified syncs advance the XP comparison, including revised commit years", async (t) => {
+  const f = setup(t);
+  let s = f.start();
+  async function refresh(profile = key) {
+    f.advance(day);
+    s.schedule(profile, true);
+    await s.tick();
+    return s.pinmon(profile);
+  }
+  f.client.collectCommits = async () => ({
+    publicCommits: 1000,
+    years: [{ year: 2024, commits: 1000 }],
+  });
+  const first = await refresh();
+  assert.equal(first.comparison, null);
+  f.client.collectCommits = async () => ({
+    publicCommits: 1005,
+    years: [
+      { year: 2024, commits: 1003 },
+      { year: 2025, commits: 2 },
+    ],
+  });
+  const repos = f.client.collectRepositories;
+  f.client.collectRepositories = async () => ({ ...(await repos()), stars: 0 });
+  const second = await refresh();
+  assert.equal(second.earned.total, first.earned.total);
+  assert.deepEqual(second.comparison, {
+    since: first.synced,
+    cutoffs: null,
+    total: -12.5,
+    xp: {
+      repositories: 0,
+      stars: -15,
+      commits: 2.5,
+      languages: 0,
+      pages: 0,
+      profile: 0,
+    },
+    years: [
+      { year: 2024, delta: 3, window: "unknown" },
+      { year: 2025, delta: 2, window: "unknown" },
+    ],
+  });
+  s = f.start();
+  assert.deepEqual(s.pinmon(key).comparison, second.comparison);
+  const saved = f.client.collectRepositories;
+  f.client.collectRepositories = async () => {
+    throw Error("partial");
+  };
+  assert.deepEqual((await refresh()).comparison, second.comparison);
+  f.client.collectRepositories = saved;
+  const third = await refresh();
+  assert.equal(third.comparison.since, second.synced);
+  assert.equal(third.comparison.total, 0);
+  assert.deepEqual(third.comparison.years, []);
+  await refresh("nickname:cat");
+  assert.equal((await refresh("nickname:cat")).comparison, null);
+});
+
+test("replaying a cutoff revises totals once, separates closed years and rejects older coverage", async (t) => {
+  const f = setup(t);
+  const s = f.start();
+  const cutoff = "2025-04-15T00:00:00Z",
+    later = "2025-04-16T00:00:00Z";
+  // Synthetic recorded annual counts. Sync timestamps intentionally differ
+  // even when the contribution cutoff is identical.
+  async function replay(asOf, closed, active) {
+    f.advance(day);
+    f.client.collectCommits = async () => ({
+      asOf,
+      publicCommits: closed + active,
+      years: [
+        { year: 2024, commits: closed },
+        { year: 2025, commits: active },
+      ],
+    });
+    s.schedule(key, true);
+    await s.tick();
+    return s.pinmon(key);
+  }
+  const first = await replay(cutoff, 300, 695);
+  const revised = await replay(cutoff, 300, 700);
+  assert.deepEqual(revised.comparison.cutoffs, {
+    previous: cutoff,
+    current: cutoff,
+  });
+  assert.deepEqual(revised.comparison.years, [
+    { year: 2025, delta: 5, window: "same" },
+  ]);
+  assert.equal(revised.earned.total - first.earned.total, 2.5);
+  const unchanged = await replay(cutoff, 300, 700);
+  assert.deepEqual(unchanged.comparison.years, []);
+  assert.equal(unchanged.comparison.total, 0);
+  assert.deepEqual(unchanged.earned, revised.earned);
+  const advanced = await replay(later, 298, 702);
+  assert.deepEqual(advanced.comparison.cutoffs, {
+    previous: cutoff,
+    current: later,
+  });
+  assert.deepEqual(advanced.comparison.years, [
+    { year: 2024, delta: -2, window: "same" },
+    { year: 2025, delta: 2, window: "advanced" },
+  ]);
+  assert.equal(advanced.comparison.total, 0);
+  const stale = await replay(cutoff, 300, 50000);
+  assert.equal(stale.failure, "incomplete");
+  assert.equal(stale.synced, advanced.synced);
+  assert.deepEqual(stale.comparison, advanced.comparison);
+  assert.deepEqual(stale.earned, advanced.earned);
+  assert.deepEqual(stale.history, advanced.history);
+});

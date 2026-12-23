@@ -148,12 +148,67 @@ export function migrate(db) {
   });
 }
 
+// Retain one comparison, never a nested chain of previous snapshots.
+// A changed annual count describes a revision in GitHub's reported total,
+// not necessarily commits made since the previous sync.
+function compareSyncs(db, profile, current) {
+  if (!profile.startsWith("github:") || !current.xp) return null;
+  const row = db
+    .prepare("SELECT synced,snapshot FROM public_snapshots WHERE profile=?")
+    .get(profile);
+  if (!row) return null;
+  const previous = JSON.parse(row.snapshot);
+  const before = Date.parse(previous.asOf),
+    after = Date.parse(current.asOf);
+  const known = Number.isFinite(before) && Number.isFinite(after);
+  if (known && after < before)
+    throw Error("Contribution cutoff moved backwards");
+  if (!previous.xp) return null;
+  const xp = {};
+  for (const key of [
+    "repositories",
+    "stars",
+    "commits",
+    "languages",
+    "pages",
+    "profile",
+  ]) {
+    if (!Number.isFinite(previous.xp[key]) || !Number.isFinite(current.xp[key]))
+      return null;
+    xp[key] = current.xp[key] - previous.xp[key];
+  }
+  const years = [];
+  if (Array.isArray(previous.years) && Array.isArray(current.years)) {
+    const prior = new Map(previous.years.map((y) => [y.year, y.commits]));
+    for (const { year, commits } of current.years) {
+      const delta = commits - (prior.get(year) ?? 0);
+      if (!delta) continue;
+      // Closed years have the same upper bound even on a later sync.
+      const yearEnd = Date.UTC(year + 1, 0, 1) - 1000;
+      const window = !known
+        ? "unknown"
+        : Math.min(before, yearEnd) === Math.min(after, yearEnd)
+          ? "same"
+          : "advanced";
+      years.push({ year, delta, window });
+    }
+  }
+  return {
+    since: row.synced,
+    cutoffs: known ? { previous: previous.asOf, current: current.asOf } : null,
+    total: current.total - previous.total,
+    xp,
+    years,
+  };
+}
+
 export function saveSnapshot(db, profile, snapshot, synced) {
   transaction(db, () => {
+    const comparison = compareSyncs(db, profile, snapshot);
     db.prepare(
       `INSERT INTO public_snapshots(profile,snapshot,synced) VALUES(?,?,?)
  ON CONFLICT(profile) DO UPDATE SET snapshot=excluded.snapshot,synced=excluded.synced`,
-    ).run(profile, JSON.stringify(snapshot), synced);
+    ).run(profile, JSON.stringify({ ...snapshot, comparison }), synced);
     award(db, profile, snapshot.total, synced);
     awardBadges(db, profile, snapshot, synced);
     db.prepare(

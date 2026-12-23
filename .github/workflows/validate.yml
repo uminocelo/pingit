@@ -1,0 +1,42 @@
+name: Release checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    outputs:
+      revision:
+        description: Commit that passed release checks
+        value: ${{ jobs.validate.outputs.revision }}
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      revision: ${{ steps.check.outputs.revision }}
+    steps:
+      - name: Run release checks against a fresh recursive checkout
+        id: check
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          ref="$GITHUB_SHA"
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 1
+            ref="refs/tags/$TAG"
+          fi
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          # Load the checks from this workflow's revision, even for older tags.
+          git init -q .
+          git fetch -q --depth=1 "$repo" "$GITHUB_SHA"
+          git checkout FETCH_HEAD -- scripts
+          bash scripts/check-release.sh "$repo" "$ref"

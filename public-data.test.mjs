@@ -277,9 +277,9 @@ test("busy windows split at midnight and reconcile against the original total", 
   const client = historyClient((from, to) => {
     calls++;
     if (calls === 1) {
-      const repo = group("a", 101);
+      const repo = group("a", 100);
       repo.contributions.pageInfo.hasNextPage = true;
-      return collection(repo);
+      return { ...collection(repo), totalCommitContributions: 101 };
     }
     return collection(group("a", calls === 2 ? 51 : 50));
   }, "2024-01-01T00:00:00Z");
@@ -287,6 +287,23 @@ test("busy windows split at midnight and reconcile against the original total", 
     (await client.collectCommits("alice", Date.parse("2024-12-31T23:59:59Z")))
       .publicCommits,
     101,
+  );
+  assert.equal(calls, 3);
+});
+
+test("partial contribution pages must reconcile to additional commits", async () => {
+  let calls = 0;
+  const client = historyClient(() => {
+    if (++calls === 1) {
+      const repo = group("a", 100);
+      repo.contributions.pageInfo.hasNextPage = true;
+      return collection(repo);
+    }
+    return collection(group("a", 50));
+  }, "2024-01-01T00:00:00Z");
+  await assert.rejects(
+    client.collectCommits("alice", Date.parse("2024-12-31T23:59:59Z")),
+    /Incomplete/,
   );
   assert.equal(calls, 3);
 });
@@ -323,4 +340,101 @@ test("a profile repository alone cannot earn the README badge", async () => {
     assert.equal(result.hasReadme, expected);
     assert.ok(!JSON.stringify(result).includes("private-test-string"));
   }
+});
+
+test("leap day split preserves the single second before midnight and every repo", async () => {
+  const from = "2024-02-29T23:59:59Z",
+    mid = "2024-03-01T00:00:00Z",
+    to = "2024-03-01T00:02:00Z";
+  const rows = Array.from({ length: 101 }, (_, i) =>
+    group("repo-" + i, 1, i === 100 ? "PRIVATE" : "PUBLIC"),
+  );
+  const windows = [];
+  const client = historyClient((start, end) => {
+    windows.push([start, end]);
+    if (start === from && end === to)
+      return {
+        ...collection(...rows),
+        commitContributionsByRepository: rows.slice(0, 100),
+      };
+    return start === from ? collection(rows[0]) : collection(...rows.slice(1));
+  }, from);
+  const result = await client.collectCommits("alice", Date.parse(to) + 999);
+  assert.deepEqual(windows, [
+    [from, to],
+    [from, from],
+    [mid, to],
+  ]);
+  assert.deepEqual(result, {
+    asOf: to,
+    publicCommits: 100,
+    years: [{ year: 2024, commits: 100 }],
+  });
+});
+
+test("reject an unsplittable day or conflicting child coverage even when the overall count matches", async () => {
+  const from = "2024-01-01T00:00:00Z",
+    end = "2024-01-02T00:00:00Z";
+  const busy = group("a", 3);
+  busy.contributions.pageInfo.hasNextPage = true;
+  for (const child of [
+    group("b", 2),
+    group("a", 2, "PRIVATE"),
+    group("a", 1),
+  ]) {
+    const client = historyClient((start, stop) => {
+      if (start === from && stop === end) return collection(busy);
+      return collection(start === from ? group("a", 1) : child);
+    }, from);
+    await assert.rejects(
+      client.collectCommits("alice", Date.parse(end)),
+      /Incomplete/,
+    );
+  }
+  let calls = 0;
+  const client = historyClient(() => {
+    calls++;
+    return collection(busy);
+  }, from);
+  await assert.rejects(
+    client.collectCommits("alice", Date.parse(end) - 1000),
+    /Incomplete/,
+  );
+  assert.equal(calls, 1);
+});
+
+test("whole leap year and leading and trailing one-second windows are contiguous", async () => {
+  const windows = [];
+  const first = "2023-12-31T23:59:59Z",
+    last = "2025-01-01T00:00:00Z";
+  const result = await historyClient((start, end) => {
+    windows.push([start, end]);
+    return collection(group("public", 1));
+  }, first).collectCommits("alice", Date.parse(last));
+  assert.deepEqual(windows, [
+    [first, first],
+    ["2024-01-01T00:00:00Z", "2024-12-31T23:59:59Z"],
+    [last, last],
+  ]);
+  assert.equal(result.publicCommits, 3);
+});
+
+test("matching totals cannot hide counts shifting between public and private groups", async () => {
+  let calls = 0;
+  const client = historyClient(() => {
+    if (++calls === 1) {
+      const busy = group("public", 1);
+      busy.contributions.pageInfo.hasNextPage = true;
+      return {
+        ...collection(busy, group("private", 3, "PRIVATE")),
+        totalCommitContributions: 6,
+      };
+    }
+    return collection(group("public", 2), group("private", 1, "PRIVATE"));
+  }, "2024-01-01T00:00:00Z");
+  await assert.rejects(
+    client.collectCommits("alice", Date.parse("2024-01-02T00:00:00Z")),
+    /Incomplete/,
+  );
+  assert.equal(calls, 3);
 });

@@ -1,0 +1,88 @@
+// Run via stdin inside the candidate image, on an empty anonymous volume.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { DatabaseSync, backup } from "node:sqlite";
+import { migrate, saveSnapshot } from "./storage.mjs";
+import { evaluate } from "./public-data.mjs";
+
+const path = "/data/pingit.sqlite";
+assert.equal(process.env.DB_PATH, path);
+assert.equal(existsSync(path), false);
+const source = new DatabaseSync(":memory:");
+migrate(source);
+const profile = "github:42";
+source.prepare("INSERT INTO profiles VALUES(?,?)").run(profile, "fixture");
+source
+  .prepare("INSERT INTO sessions(hash,profile,expires) VALUES(?,?,?)")
+  .run(
+    createHash("sha256").update("fixture").digest("hex"),
+    profile,
+    Date.now() + 600000,
+  );
+source.prepare("INSERT INTO evolution_cache(profile) VALUES(?)").run(profile);
+const data = {
+  repositories: 1,
+  stars: 0,
+  publicCommits: 999,
+  languageBytes: { Go: 5 },
+};
+const first = {
+  ...data,
+  ...evaluate(data),
+  asOf: "2026-12-20T00:00:00Z",
+  years: [{ year: 2026, commits: 999 }],
+};
+saveSnapshot(source, profile, first, Date.now() - 60000);
+const secondData = { ...data, publicCommits: 1001 };
+const second = {
+  ...secondData,
+  ...evaluate(secondData),
+  asOf: "2026-12-21T00:00:00Z",
+  years: [{ year: 2026, commits: 1001 }],
+};
+saveSnapshot(source, profile, second, Date.now());
+source
+  .prepare("INSERT INTO sharing(profile,slug,handle,xp) VALUES(?,?,0,0)")
+  .run(profile, "a".repeat(24));
+const tables = [
+  "profiles",
+  "sessions",
+  "evolution_cache",
+  "public_snapshots",
+  "pinmons",
+  "stage_history",
+  "unlocks",
+  "sharing",
+];
+const read = (db) =>
+  tables.map((table) =>
+    db.prepare("SELECT * FROM " + table + " ORDER BY rowid").all(),
+  );
+const expected = read(source);
+assert.ok(expected.every((rows) => rows.length > 0));
+const version = source.prepare("PRAGMA user_version").get();
+await backup(source, "/tmp/backup.sqlite");
+source.close();
+const snapshot = new DatabaseSync("/tmp/backup.sqlite", { readOnly: true });
+await backup(snapshot, path);
+snapshot.close();
+const restored = new DatabaseSync(path, { readOnly: true });
+assert.deepEqual(restored.prepare("PRAGMA user_version").get(), version);
+assert.equal(
+  restored.prepare("PRAGMA integrity_check").get().integrity_check,
+  "ok",
+);
+assert.deepEqual(restored.prepare("PRAGMA foreign_key_check").all(), []);
+assert.deepEqual(read(restored), expected);
+const saved = JSON.parse(
+  restored
+    .prepare("SELECT snapshot FROM public_snapshots WHERE profile=?")
+    .get(profile).snapshot,
+);
+assert.equal(saved.comparison.total, 1);
+assert.equal(saved.comparison.xp.commits, 1);
+assert.equal(saved.comparison.years[0].delta, 2);
+assert.equal(saved.comparison.years[0].window, "advanced");
+restored.close();
+console.log("SQLite backup and restore passed");

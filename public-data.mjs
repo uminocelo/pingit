@@ -223,6 +223,7 @@ export function publicDataClient(token, request = fetch) {
       !user?.id ||
       (expectedId && user.databaseId !== expectedId) ||
       !Number.isFinite(created) ||
+      created % 1000 !== 0 ||
       !Number.isFinite(end) ||
       created > end
     )
@@ -253,47 +254,78 @@ export function publicDataClient(token, request = fetch) {
           size >= 0 &&
           Array.isArray(groups),
       );
-      // GitHub limits both the repository list and each repository's daily entries.
-      if (
-        (size > 100 && groups.length === 100) ||
-        groups.some((g) => g?.contributions?.pageInfo?.hasNextPage)
-      ) {
-        const day = 86400000;
-        const mid = Math.ceil((start + stop) / 2 / day) * day;
-        check(mid > start && mid <= stop);
-        const a = await windowCounts(start, mid - 1000);
-        const b = await windowCounts(mid, stop);
-        check(a.total + b.total === total);
-        return { total, publicCount: a.publicCount + b.publicCount };
-      }
-      check(groups.length === size);
-      const repos = new Set();
+      // Retain repository identities only while reconciling this year's
+      // subwindows. A matching total alone can hide missing or swapped repos.
+      check(groups.length === Math.min(size, 100));
+      const repos = new Map();
       let counted = 0,
-        publicCount = 0;
+        publicCount = 0,
+        truncated = size > 100;
       for (const group of groups) {
         const repo = group?.repository,
           days = group?.contributions;
         check(
-          repo?.id &&
+          typeof repo?.id === "string" &&
+            repo.id &&
             !repos.has(repo.id) &&
-            ["PUBLIC", "PRIVATE", "INTERNAL"].includes(repo.visibility),
-        );
-        repos.add(repo.id);
-        check(
-          days?.pageInfo?.hasNextPage === false &&
+            ["PUBLIC", "PRIVATE", "INTERNAL"].includes(repo.visibility) &&
+            typeof days?.pageInfo?.hasNextPage === "boolean" &&
             Array.isArray(days.nodes) &&
             days.nodes.length,
         );
+        const record = {
+          visibility: repo.visibility,
+          count: 0,
+          partial: days.pageInfo.hasNextPage,
+        };
+        repos.set(repo.id, record);
+        truncated ||= days.pageInfo.hasNextPage;
         for (const item of days.nodes) {
           check(
             Number.isSafeInteger(item?.commitCount) && item.commitCount > 0,
           );
+          record.count += item.commitCount;
           counted += item.commitCount;
           if (repo.visibility === "PUBLIC") publicCount += item.commitCount;
         }
       }
-      check(counted === total);
-      return { total, publicCount };
+      if (!truncated) {
+        check(counted === total);
+        return { total, publicCount, repos };
+      }
+      // Inclusive, second-resolution bounds. Choose a UTC midnight inside
+      // the interval even when the first and last calendar days are partial.
+      const day = 86400000;
+      const firstDay = Math.floor(start / day),
+        lastDay = Math.floor(stop / day);
+      check(firstDay < lastDay);
+      const mid = Math.ceil((firstDay + lastDay) / 2) * day;
+      const left = await windowCounts(start, mid - 1000);
+      const right = await windowCounts(mid, stop);
+      check(left.total + right.total === total);
+      for (const [id, record] of right.repos) {
+        const earlier = left.repos.get(id);
+        if (!earlier) left.repos.set(id, record);
+        else {
+          check(earlier.visibility === record.visibility);
+          earlier.count += record.count;
+        }
+      }
+      check(left.repos.size === size);
+      for (const [id, record] of repos) {
+        const combined = left.repos.get(id);
+        check(combined?.visibility === record.visibility);
+        check(
+          record.partial
+            ? combined.count > record.count
+            : combined.count === record.count,
+        );
+      }
+      return {
+        total,
+        publicCount: left.publicCount + right.publicCount,
+        repos: left.repos,
+      };
     }
     const years = [];
     for (let start = created; start <= end;) {

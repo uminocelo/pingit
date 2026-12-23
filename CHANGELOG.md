@@ -1,5 +1,61 @@
 # Pingit releases
 
+## v0.1.0 · First stable release
+
+Pingit brings GitHub-powered evolution, Tamagotchi, Skyrunner and a
+1,689-language atlas into one web app.
+
+### Changes since RC1
+
+- Evolution History compares your two most recent complete verified syncs.
+  See current XP changes by source and public commit changes by year.
+- Commit history distinguishes revised counts at the same cutoff from
+  extended contribution windows. Inconsistent or incomplete data keeps the
+  last successful snapshot. Earned evolution stages stay unlocked.
+- Release validation checks the pinned game repositories, SQLite restoration
+  (including saved XP comparisons) and packaged app. Both AMD64 and ARM64
+  container manifests must pass before the release image receives its tag.
+
+### Install and upgrade
+
+Download the bundled source archive and SHA256SUMS from the release.
+Run `shasum -a 256 -c SHA256SUMS`, extract the archive and enter the
+`pingit-0.1.0` directory. Run `docker compose up --build` and open
+http://localhost:3000.
+
+For a prebuilt image, use `ghcr.io/uminocelo/pingit:0.1.0` once the
+container publication workflow has completed. The [configuration guide](README.md)
+covers GitHub OAuth, the public data credential and the required public HTTPS
+origin for README cards.
+
+Back up the SQLite volume before upgrading from RC1. Keep the same Compose
+project name and browser origin to retain server data and local game saves.
+The database remains at schema 6. If rollback is needed, stop the service,
+restore the pre-upgrade database and return to the RC1 image or source.
+Review sharing permissions after restoring a backup.
+
+### Release validation
+
+The release snapshot passed 47 automated tests, both game suites, Chromium
+browser checks, RC1 database migration and synthetic SQLite restoration.
+Both container architectures passed the packaged app checks and the tested
+image index was promoted by digest in a disposable local registry. A repeat
+public GitHub profile comparison agreed on annual commit totals.
+
+### Known limits
+
+- Public GitHub contribution counts can change after a sync. An extended
+  contribution window can include new commits and revisions to earlier counts.
+- A deployment uses one sync worker per SQLite volume. GitHub API limits
+  or incomplete responses can delay updates.
+- Nickname play previews public activity. Permanent evolution and public
+  sharing require verified GitHub sign-in. Sharing is opt-in, and previously
+  copied public cards may persist after revocation.
+- Tamagotchi care XP and Skyrunner scores remain separate from GitHub XP.
+  Browser game saves stay local.
+- The bundled source archive includes both pinned game repositories.
+  GitHub's automatically generated source archives may omit them.
+
 ## v0.1.0-rc.1 · First release candidate
 
 Pingit brings a GitHub-powered pinmon, two games and a language atlas

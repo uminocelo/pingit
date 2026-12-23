@@ -53,7 +53,29 @@ function seed(i, total) {
       Rust: 1,
     },
   };
-  saveSnapshot(db, key, { ...data, ...evaluate(data) }, Date.now());
+  const old = { ...data, publicCommits: data.publicCommits - 5 };
+  saveSnapshot(
+    db,
+    key,
+    {
+      ...old,
+      ...evaluate(old),
+      asOf: "2026-06-01T00:00:00Z",
+      years: [{ year: 2026, commits: old.publicCommits }],
+    },
+    Date.now() - 86400000,
+  );
+  saveSnapshot(
+    db,
+    key,
+    {
+      ...data,
+      ...evaluate(data),
+      asOf: "2026-06-01T00:00:00Z",
+      years: [{ year: 2026, commits: data.publicCommits }],
+    },
+    Date.now(),
+  );
 }
 const server = (await import("./server.mjs"))
   .createPingitServer()
@@ -115,6 +137,18 @@ try {
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("ArrowUp");
   }
+  await p.keyboard.press("ArrowLeft");
+  await p.keyboard.press("Enter");
+  await p.locator("#journal[open]").waitFor();
+  await p.locator("#views button").last().click();
+  assert.match(await p.locator("#report").innerText(), /\+2\.5 XP/);
+  assert.match(
+    await p.locator("#report").innerText(),
+    /2026 public commits\s*\+5/,
+  );
+  assert.match(await p.locator("#report").innerText(), /same time window/);
+  await p.keyboard.press("Escape");
+  await p.keyboard.press("ArrowRight");
   await explore(p);
   for (const key of ["ArrowLeft", "ArrowLeft", "ArrowDown", "Enter"])
     await p.keyboard.press(key);

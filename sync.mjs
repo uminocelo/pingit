@@ -81,6 +81,7 @@ export function createSync(db, client, now = Date.now) {
       verified,
       thresholds: stages.map(([, minimum]) => minimum),
       earned,
+      comparison: verified ? (data?.comparison ?? null) : null,
       languages: languages.map(({ name, bytes, share }) => ({
         name,
         bytes,

@@ -5,7 +5,7 @@ care for your pet in Tamagotchi and collect a postcard in Skyrunner.
 Evolution follows GitHub XP. Care levels and climbing records stay local
 to each browser profile. Returning home ends the active game.
 
-See the [first release candidate](CHANGELOG.md) for installation, checks
+See the [release notes](CHANGELOG.md) for installation, checks
 and known limitations. The packaged source includes both games.
 
 ## Get the source
@@ -89,8 +89,9 @@ credits to the profile in public repositories count, including contributions
 to other owners. It does not infer commit counts from profile squares.
 
 Each year must match the requested bounds, repository count and sum of daily
-commit counts. Truncated windows are split and checked against the original
-total. A failed request or incomplete window aborts the preview. Treat that
+commit counts. Split windows meet at UTC midnight without overlap. The
+combined repository IDs, visibility, counts and total must reconcile with
+the original response. A truncated single UTC day cannot be split further. A failed request or incomplete window aborts the preview. Treat that
 result as pending and retain any previous complete snapshot.
 
 The classification in evolution/linguist.json contains names with type
@@ -204,6 +205,20 @@ profiles keep their highest earned stage while the XP tab shows the latest
 complete snapshot. Nickname profiles show a preview. If a refresh fails,
 the last complete data stays visible and games remain available.
 
+### Comparing syncs
+
+For verified players, **pinmon → Evolution → History** shows how current XP
+changed between the latest two complete syncs. A negative change leaves the
+highest earned stage intact. Public commit differences are grouped by year.
+The commit cutoff is the end of the requested contribution period, independent
+of when the sync finished. A changed count at the same cutoff is a revision.
+A later cutoff can include new activity and revisions. Closed years retain
+their year-end cutoff. Older snapshots without cutoffs are labeled unknown.
+A backwards cutoff cannot replace a verified snapshot.
+Only one comparison is retained. Failed syncs leave it intact. Existing
+verified accounts with a complete snapshot get a comparison after their next
+successful sync. Nickname previews and public cards omit this history.
+
 ## Three skies
 
 In Games → Pingit Skyrunner, choose **Three skies**. Land on a higher
@@ -284,3 +299,33 @@ Evolution XP still comes exclusively from GitHub. Run
 Skyrunner play against the proposed limits. The [balance evaluation](evolution/GAMEPLAY-XP.md)
 documents observations, replay safeguards and prerequisites for a future pilot.
 The simulator stays outside the Docker image.
+
+## Release validation
+
+From the hub root, run `bash scripts/check-release.sh` with Git, Bash and
+Docker available. This checks the current **committed HEAD**, excluding local
+edits, ignored files and credentials. To check a published tag containing the M6 comparison feature, run
+
+```sh
+bash scripts/check-release.sh https://github.com/uminocelo/pingit.git refs/tags/v0.1.0
+```
+
+Use trusted repositories only. The script fetches the selected revision and
+both pinned games into a temporary directory, checks the pins and runs the
+Node 24 suites with networking disabled. It builds the Dockerfile for the
+runner's native platform, restores synthetic SQLite data into an empty
+Docker volume and starts the image with its default command. It checks
+anonymous access, the restored session, evolution, rewards, atlas and assets
+for both games. The test containers have no published ports. The script
+removes the temporary checkout, container, volume and image tag on exit.
+
+The **Release checks** workflow runs for pull requests, pushes to main and
+manual runs. The manual container publisher calls the same checks against
+its requested tag before granting the publish job package-write access.
+If the tag moves to a different commit, publishing stops. Validation alone
+never creates a release or pushes an image. The publisher builds and uploads
+the multi-platform image by digest, without assigning the release tag.
+It pulls and checks the individual Linux amd64 and arm64 manifests, including
+restored XP comparisons, then assigns the release tag to the tested image
+index. A failed check prevents this promotion. Browser tests and backups of
+real deployments remain separate checks.
