@@ -39,12 +39,15 @@ Otherwise all visitors share one rate limit. Local use needs no change.
 59 automated tests, both game suites, both Chromium browser journeys and the
 packaged image checks passed. A database created by the published v0.1.0
 image was upgraded with its account, session and progress intact, and
-v0.1.0 refused to open the upgraded copy.
+v0.1.0 refused to open the upgraded copy. A PS4 controller was tested by hand
+over USB and Bluetooth.
 
 ### Known limits
 
-- Automated controller checks simulate a standard gamepad in Chromium. Other
-  browsers and controllers without the standard mapping may behave differently.
+- A PS4 controller is the only physical controller tested so far. Others,
+  especially those without the standard mapping, may behave differently.
+- On-screen hints use Xbox button names. The [configuration guide](README.md)
+  lists the PlayStation equivalents.
 - Typing a nickname and signing in with GitHub need a keyboard, mouse or touch.
 - Rate limits are kept in memory and reset when the server restarts.
 - Backups made before an account was deleted still contain it.
