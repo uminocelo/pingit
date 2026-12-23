@@ -188,7 +188,10 @@ sync. Version 1 carries the stage, a 48×48 SVG data URL and a foot anchor
 in sprite pixels. Credentials and raw GitHub data stay out of the descriptor.
 Opening either game directly uses the original sprite and standalone storage.
 
-With Playwright and Chromium installed, run `node games.browser.mjs` to
+For browser checks, install the version of Playwright pinned in
+`.github/workflows/validate.yml` (`npm install --no-save --no-package-lock
+playwright@1.65.1`, then `npx playwright install --only-shell chromium`).
+Run `node games.browser.mjs` to
 check both games, save copying, session changes and logout using synthetic
 profiles on port 18757.
 Run `node --test sprite.test.cjs` for pose, feature and bounds checks.
@@ -327,5 +330,6 @@ never creates a release or pushes an image. The publisher builds and uploads
 the multi-platform image by digest, without assigning the release tag.
 It pulls and checks the individual Linux amd64 and arm64 manifests, including
 restored XP comparisons, then assigns the release tag to the tested image
-index. A failed check prevents this promotion. Browser tests and backups of
-real deployments remain separate checks.
+index. A failed check prevents this promotion. The browser
+job runs `games.browser.mjs` against the validated commit, and a failure also
+blocks publishing. Backups of real deployments remain a separate check.

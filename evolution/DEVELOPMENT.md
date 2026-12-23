@@ -81,6 +81,11 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 4. [x] 6.4 Reject contradictory partial commit pages, verify restored XP comparisons and test both architecture manifests before tagging the Docker image.
 5. [x] 6.5 Complete stable release validation, changelog and release notes.
 
+### M7 · Browser tests in CI
+
+1. [x] 7.1 Run `games.browser.mjs` with a pinned Playwright and Chromium on pull requests, main and before publishing.
+2. [ ] 7.2 Script controller input in the browser checks with a fake `navigator.getGamepads`.
+
 ## Release checks
 
 - Run `node evolution/progression.test.mjs`, both games' `node test.js` suites and the new integration tests for sync, migration, sessions and route rewards. Use recorded synthetic fixtures in automated tests.
