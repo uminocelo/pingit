@@ -337,7 +337,7 @@ Docker available. This checks the current **committed HEAD**, excluding local
 edits, ignored files and credentials. To check a published tag containing the M6 comparison feature, run
 
 ```sh
-bash scripts/check-release.sh https://github.com/uminocelo/pingit.git refs/tags/v0.1.0
+bash scripts/check-release.sh https://github.com/uminocelo/pingit.git refs/tags/v0.2.0
 ```
 
 Use trusted repositories only. The script fetches the selected revision and

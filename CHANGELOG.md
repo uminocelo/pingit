@@ -1,17 +1,54 @@
 # Pingit releases
 
-## Unreleased
+## v0.2.0 · Controllers and public hosting
+
+Play all of Pingit with a controller, and run it safely on a public address.
+
+### Changes since v0.1.0
 
 - Play the hub, Tamagotchi and Skyrunner with a controller, including
   Three skies. Optional vibration is in Settings.
 - Delete a verified account and its public links from Profile. Nickname data
   expires 60 days after the last sign-in.
 - Host Pingit publicly with per-address limits, a protected GitHub allowance,
-  a health check and a [hosting guide](HOSTING.md). Set TRUST_PROXY when
-  running behind a proxy.
-- The database moves to schema 7. Back it up before upgrading, since older
-  versions cannot open it.
+  a health check and a [hosting guide](HOSTING.md).
 - Browser checks run in CI and must pass before a container is published.
+
+### Install and upgrade
+
+Download the bundled source archive and SHA256SUMS from the release.
+Run `shasum -a 256 -c SHA256SUMS`, extract the archive and enter the
+`pingit-0.2.0` directory. Run `docker compose up --build` and open
+http://localhost:3000.
+
+For a prebuilt image, use `ghcr.io/uminocelo/pingit:0.2.0` once the
+container publication workflow has completed.
+
+**Back up the SQLite volume before upgrading.** The database moves to schema 7
+on first start and v0.1.0 cannot open it afterwards. To roll back, stop the
+service, restore the pre-upgrade database and return to the v0.1.0 image or
+source. The [hosting guide](HOSTING.md) has backup and restore commands.
+Keep the same Compose project name and browser origin to retain server data
+and local game saves.
+
+Set TRUST_PROXY to the number of proxies in front of a public deployment.
+Otherwise all visitors share one rate limit. Local use needs no change.
+
+### Release validation
+
+59 automated tests, both game suites, both Chromium browser journeys and the
+packaged image checks passed. A database created by the published v0.1.0
+image was upgraded with its account, session and progress intact, and
+v0.1.0 refused to open the upgraded copy.
+
+### Known limits
+
+- Automated controller checks simulate a standard gamepad in Chromium. Other
+  browsers and controllers without the standard mapping may behave differently.
+- Typing a nickname and signing in with GitHub need a keyboard, mouse or touch.
+- Rate limits are kept in memory and reset when the server restarts.
+- Backups made before an account was deleted still contain it.
+- Pets and Skyrunner records stay in each browser.
 
 ## v0.1.0 · First stable release
 
