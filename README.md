@@ -258,6 +258,9 @@ The stick or D-pad moves, A selects and B goes back. Hold a direction to repeat.
 | Start | Pause or resume | |
 | B | Home, unless climbing or answering | Home |
 
+On a PlayStation controller, A is ✕, B is ○, X is □, Y is △, RB is R1 and
+Start is Options.
+
 Unplugging the controller in use pauses a climb. Turn off **Settings → Vibration**
 to stop rumble. Nickname entry, GitHub sign-in and browser features that need
 a click or key press, such as fullscreen, may still require other input.

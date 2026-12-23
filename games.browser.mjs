@@ -110,13 +110,24 @@ try {
     const page = await open(4, "", {}, () => {
       window.__pad = null;
       window.__rumbles = 0;
-      Navigator.prototype.getGamepads = () => [window.__pad];
+      window.__polls = 0;
+      Navigator.prototype.getGamepads = () => {
+        window.__polls++;
+        const pad = window.__pad;
+        // A tap lasts exactly one read, so it can neither be missed nor
+        // held long enough to repeat, however slow the machine is.
+        if (window.__tap) {
+          window.__tap = false;
+          window.__pad = window.__neutral;
+        }
+        return [pad];
+      };
     });
     await page.route("https://api.github.com/**", (route) => route.abort());
-    const setPad = (down, axes = [0, 0]) =>
-      page.evaluate(
-        ([down, axes]) => {
-          window.__pad = down && {
+    const setPad = async (down, axes = [0, 0], tap = false) => {
+      const seen = await page.evaluate(
+        ([down, axes, tap]) => {
+          const make = (down) => ({
             index: 0,
             connected: true,
             mapping: "standard",
@@ -127,16 +138,19 @@ try {
             vibrationActuator: {
               playEffect: async () => void window.__rumbles++,
             },
-          };
+          });
+          window.__neutral = make([]);
+          window.__pad = down && make(down);
+          window.__tap = tap;
+          return window.__polls;
         },
-        [down, axes],
+        [down, axes, tap],
       );
-    const press = async (button) => {
-      await setPad([button]);
-      await page.waitForTimeout(90);
-      await setPad([]);
-      await page.waitForTimeout(90);
+      // Continue only once the hub or game has handled this state, and for a
+      // tap also its release.
+      await page.waitForFunction((n) => window.__polls >= n, seen + 2 + tap);
     };
+    const press = (button) => setPad([button], [0, 0], true);
     const [A, B, X, START, UP, DOWN, LEFT, RIGHT] = [
       0, 1, 2, 9, 12, 13, 14, 15,
     ];
