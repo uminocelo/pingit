@@ -386,6 +386,47 @@ try {
     await p.keyboard.press("Enter");
     assert.match(await p.locator("#hatch-title").innerText(), /egg/);
     assert.equal(choice(), "kept");
+    // An egg file must belong to this player, and still asks before hatching.
+    const { created } = db
+      .prepare("SELECT created FROM origins WHERE profile='github:1'")
+      .get();
+    const load = async (content, answer) => {
+      await p.setInputFiles("#hatch-file", {
+        name: "egg.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(
+          typeof content === "string" ? content : JSON.stringify(content),
+        ),
+      });
+      await p.locator("#hatch-status").filter({ hasText: answer }).waitFor();
+      assert.equal(choice(), "kept");
+    };
+    const mine = { version: 1, id: 1, created };
+    // Playwright needs a moment to start watching for file pickers.
+    p.on("filechooser", () => {});
+    await load("not an egg", "not a Pingit egg");
+    await load("null", "not a Pingit egg");
+    await load(" ".repeat(2000) + JSON.stringify(mine), "not a Pingit egg");
+    await load({ ...mine, version: 2 }, "newer Pingit");
+    await load({ ...mine, id: 2 }, "another GitHub account");
+    await load({ ...mine, created: created + 1 }, "was changed");
+    assert.match(await p.locator("#hatch-title").innerText(), /An egg/);
+    // The arrow keys reach the new button, and it opens the file picker.
+    await p.locator("#hatch-new").focus();
+    await p.keyboard.press("ArrowDown");
+    const [picker] = await Promise.all([
+      p.waitForEvent("filechooser"),
+      p.keyboard.press("Enter"),
+    ]);
+    assert.equal(picker.isMultiple(), false);
+    await load(mine, "This egg is yours");
+    assert.match(await p.locator("#hatch-title").innerText(), /for good/);
+    assert.equal(await p.locator("#hatch-load").isVisible(), false);
+    if (process.env.SHOTS)
+      await p.screenshot({ path: process.env.SHOTS + "/egg-loaded.png" });
+    await p.locator("#hatch-keep").click();
+    if (process.env.SHOTS)
+      await p.screenshot({ path: process.env.SHOTS + "/egg-load.png" });
     // A failed request changes nothing and can be repeated.
     await p.locator("#hatch-new").click();
     await p.route("**/api/pinmon/hatch*", (route) => route.abort(), {
