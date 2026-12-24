@@ -28,22 +28,25 @@ function lowest(parts, angles) {
   }
   return low;
 }
-const sea = genes.limits.form.slice(2);
-test("every sea form is complete and stays over the ground", () => {
+const own = genes.limits.form.slice(2);
+test("every form is complete and stays over the ground", () => {
   const drawn = new Set();
-  for (const [i, form] of sea.entries())
+  for (const [i, form] of own.entries())
     for (const height of [0, 9]) {
       const g = genes.create(player(i + 1), {
-        ...{ form, height, dna: "aquatic" },
+        ...{ form, height },
         build: genes.limits.build[(i + height) % 8],
       });
       const parts = creature.build(height ? 4 : 0, g, ["water", "fire"]);
       const has = (name) => parts.some((p) => p.name === name);
       assert.equal(new Set(parts.map((p) => p.name)).size, parts.length);
-      assert(!has("tail0"));
+      assert.equal(has("tail0"), g.tails > 0);
+      assert.equal(has("beak"), form === "bird");
+      assert.equal(has("domeL"), form === "frog" || form === "toad");
+      assert.equal(has("abdomen"), g.wings === "insect");
       assert.equal(has("fluke"), ["fish", "shark", "whale"].includes(form));
       assert.equal(has("curl"), form === "seahorse");
-      assert.equal(has("coil0"), /snake/.test(form));
+      assert.equal(has("coil0"), /snake|caecilian/.test(form));
       assert.equal(
         has("mantle"),
         ["squid", "octopus", "jellyfish"].includes(form),
@@ -63,9 +66,9 @@ test("every sea form is complete and stays over the ground", () => {
         assert(low > -0.09, `${low} ${JSON.stringify(g)}`);
       }
     }
-  assert.equal(drawn.size, sea.length);
+  assert.equal(drawn.size, own.length);
 });
-test("each sea form moves in its own way", () => {
+test("each form moves in its own way", () => {
   const moves = (form, part) => {
     const g = genes.create(player(1), { form });
     return [300, 500].map(
@@ -84,4 +87,24 @@ test("each sea form moves in its own way", () => {
     const [a, b] = moves(form, part);
     assert.notDeepEqual([...a], [...b]);
   }
+  // Frogs hop with both hind legs together, and salamanders take turns.
+  const legs = (form) => {
+    const g = genes.create(player(1), { form, legs: 4 });
+    const pose = creature.pose(g, 150, true, false);
+    return ["legL1", "legR1"].map((name) => JSON.stringify(pose[name].turn));
+  };
+  assert.equal(...legs("frog"));
+  assert.notEqual(...legs("newt"));
+});
+test("a frog's hind legs are longer than its front ones", () => {
+  const reach = (form, i) => {
+    const g = genes.create(player(1), { form, legs: 4, height: 5 });
+    const parts = creature.build(0, g);
+    return ["shinL", "footL"]
+      .map((n) => parts.find((p) => p.name === n + i).pivot)
+      .reduce((sum, pivot) => sum + Math.hypot(...pivot), 0);
+  };
+  assert(reach("frog", 1) > reach("frog", 0) * 1.5);
+  // A salamander's four legs are the same.
+  assert(Math.abs(reach("newt", 1) / reach("newt", 0) - 1) < 0.1);
 });

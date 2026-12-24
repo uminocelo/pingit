@@ -107,13 +107,13 @@ test("bodies have the parts their genes ask for and stand on the ground", () => 
     assert.equal(count("arm[LR]"), g.arms);
     assert.equal(count("tail"), g.tails);
     assert.equal(count("wing[LR]"), g.wings === "none" ? 0 : 2);
-    // Fish and seahorses always have their own fins.
+    // Seahorses have their own fins, and fish have arms instead.
     const swims = ["fish", "shark", "whale", "seahorse"].includes(g.form);
     const soft = ["squid", "octopus", "jellyfish"].includes(g.form);
     const own = swims || soft;
     assert.equal(
       count("flip[LR]"),
-      swims || (!soft && /side|full/.test(g.fins)) ? 2 : 0,
+      g.form === "seahorse" || (!own && /side|full/.test(g.fins)) ? 2 : 0,
     );
     assert.equal(count("sail"), !own && /sail|full/.test(g.fins) ? 6 : 0);
     assert.equal(count("scarf"), stage ? 1 : 0);

@@ -1,5 +1,5 @@
-// Builds the 3D body for recipe 2 genes: upright or horizontal, from snakes
-// to eight legs, with arms, tails, wings and fins. The gear earned at each
+// Builds the 3D body for recipe 2 genes: land, sea and air animals, from
+// snakes to eight legs, with arms, tails, wings and fins. The gear earned at each
 // stage follows the player's element. Heads and arms are shared with
 // pinmon-3d.js.
 const pinmonCreature = (() => {
@@ -69,6 +69,7 @@ const pinmonCreature = (() => {
     const [main, dark, plate, cuff, glow] = gear[element];
     const kit = {
       ...{ part, stage, element, main, dark, plate, cuff, glow },
+      form: genes.form,
       pattern: genes.pattern,
       g: { ears: genes.ears, eyes: genes.eyes, markings: genes.markings },
       coat,
@@ -81,9 +82,10 @@ const pinmonCreature = (() => {
         stage === 4 || element !== "neutral"
           ? glow
           : tint(accent, "#ffffff", 0.6),
-      // A jellyfish's bell covers the place where ears grow.
+      // A jellyfish's bell covers the place where ears grow. A crest grows
+      // with the rest of a bird's head.
       ear: (kind, side) =>
-        genes.form === "jellyfish"
+        genes.form === "jellyfish" || kind === "none" || kind === "crest"
           ? { solid: [], flat: [] }
           : ear(kind, side, kit),
     };
@@ -260,15 +262,17 @@ const pinmonCreature = (() => {
   function level(kit, genes, { tall, shape, headSize, armSize }) {
     const { part, coat, shade } = kit;
     const pairs = genes.legs / 2;
-    const splay = splays[pairs];
-    const half = [0, 0.25, 0.3, 0.36, 0.34][pairs] * shape.length;
+    // Salamanders are long and low, with their legs out to the sides.
+    const low = salamanders.includes(genes.form);
+    const splay = spread(genes);
+    const half = [0, 0.25, 0.3, 0.36, 0.34][low ? 3 : pairs] * shape.length;
     const size = [
-      0.155 * shape.x * mix(0.94, 1.16, tall),
-      0.145 * shape.z * mix(0.94, 1.2, tall),
+      0.155 * shape.x * mix(0.94, 1.16, tall) * (low ? 0.82 : 1),
+      0.145 * shape.z * mix(0.94, 1.2, tall) * (low ? 0.82 : 1),
     ];
     // Round bellies need legs long enough to clear the ground.
     const hip = Math.max(
-      mix(0.14, 0.34, tall) * (1 - splay * 0.25),
+      low ? mix(0.1, 0.2, tall) : mix(0.14, 0.34, tall) * (1 - splay * 0.25),
       size[1] * (1 + Math.abs(shape.taper) * 0.5) - 0.02,
     );
     const y = hip + 0.045;
@@ -296,18 +300,21 @@ const pinmonCreature = (() => {
       shade,
     );
     for (let i = 0; i < pairs; i++) {
-      const t = pairs === 1 ? 0.5 : i / (pairs - 1);
+      const t = pairs === 1 ? (low ? 0.85 : 0.5) : i / (pairs - 1);
       const z = mix(half * 0.64, -half * 0.68, t);
       addLegs(kit, genes, i, {
         hip: [size[0] * girth(z) * mix(0.72, 0.88, splay), hip, z],
-        thick: [0, 1, 0.86, 0.66, 0.5][pairs] * mix(0.95, 1.2, tall),
+        thick:
+          [0, low ? 0.86 : 1, 0.86, 0.66, 0.5][pairs] * mix(0.95, 1.2, tall),
         splay,
         fan: (0.5 - t) * 0.3 * splay,
       });
     }
     // The neck lifts the head clear of the back, higher on tall bodies.
     const from = [0, y + 0.03, half * 0.62],
-      to = [0, y + mix(0.15, 0.36, tall), half + mix(0.03, 0.1, tall)];
+      to = low
+        ? [0, y + mix(0.07, 0.14, tall), half + 0.1]
+        : [0, y + mix(0.15, 0.36, tall), half + mix(0.03, 0.1, tall)];
     tube(
       part("neck", [0, 0, 0]).solid,
       line(from, to),
@@ -332,6 +339,7 @@ const pinmonCreature = (() => {
       flank: [size[0] * 0.92, y - 0.01, pairs === 1 ? half * 0.5 : 0],
       // On the front of the neck, where it can be seen.
       chest: add(line(from, to)(0.35), [0, -0.02, 0.15]),
+      finish: (skull) => low && smile(kit, skull),
       spine: (t) => {
         const z = mix(half * 0.42, -half * 0.86, t);
         return {
@@ -350,11 +358,43 @@ const pinmonCreature = (() => {
   const swimmers = ["fish", "shark", "whale"],
     hovering = [...swimmers, "seahorse"],
     soft = ["squid", "octopus", "jellyfish"];
+  const insects = ["butterfly", "moth", "dragonfly", "fly", "mosquito"],
+    salamanders = ["salamander", "newt", "axolotl"],
+    frogs = ["frog", "toad"];
   const splays = [0, 0, 0, 0.55, 1];
+  // How far the legs reach out to the sides, from 0 to 1.
+  const spread = ({ form, legs, orientation }) =>
+    orientation === "vertical" || frogs.includes(form)
+      ? 0
+      : salamanders.includes(form)
+        ? 0.75
+        : insects.includes(form)
+          ? 0.6
+          : splays[legs / 2];
+  // A wide mouth under the visor.
+  const smile = ({ part, shade }, skull) =>
+    tube(
+      part("smile", [0, 0, 0], "head").solid,
+      (t) => {
+        const a = mix(-0.95, 0.95, t);
+        return [
+          Math.sin(a) * skull[0] * 0.8,
+          -0.178 + 0.05 * Math.abs(t * 2 - 1) ** 2,
+          Math.cos(a) * 0.03 + skull[2] * 0.76,
+        ];
+      },
+      (t) => 0.013 * (1 - (t * 2 - 1) ** 6) ** 0.5,
+      tint(shade, "#191835", 0.5),
+      1,
+      [0, 1, 0],
+      18,
+    );
   const coils = 17;
   function snake(kit, genes, { tall, shape, headSize, armSize }) {
     const { part, coat, shade } = kit;
-    const standing = genes.form === "sea snake";
+    const standing = genes.form === "sea snake",
+      // A caecilian looks like a worm: ringed, blunt and close to the ground.
+      worm = genes.form === "caecilian";
     const thick = 0.13 * mix(1, shape.x, 0.7) * mix(0.94, 1.12, tall);
     // Round snakes are fat in the middle, as after a big meal, and pear ones
     // nearer the tail.
@@ -368,7 +408,7 @@ const pinmonCreature = (() => {
       const t = i / (coils - 1);
       return (
         thick *
-        (1 - t ** 2.4 * 0.74) *
+        (1 - t ** (worm ? 7 : 2.4) * (worm ? 0.4 : 0.74)) *
         (1 + bulge * Math.exp(-(((t - place) * 6) ** 2)))
       );
     };
@@ -394,6 +434,20 @@ const pinmonCreature = (() => {
         0,
         16,
       );
+      if (worm)
+        tube(
+          coil.solid,
+          (t) => [
+            Math.cos(t * Math.PI * 2) * r * 0.99,
+            Math.sin(t * Math.PI * 2) * r * 0.99,
+            0,
+          ],
+          () => 0.014,
+          tint(coat, "#ffffff", 0.5),
+          1,
+          [0, 0, 1],
+          20,
+        );
       if (genes.skin === "spots" && i % 2 && i < coils - 2)
         blob(
           coil.flat,
@@ -409,7 +463,7 @@ const pinmonCreature = (() => {
     // head sits right on top of the neck.
     const pairs = genes.arms / 2;
     const rise =
-      mix(0.15, 0.5, tall) * (standing ? 1.35 : 1) +
+      mix(0.15, 0.5, tall) * (standing ? 1.35 : worm ? 0.5 : 1) +
       Math.max(0, pairs - 1) * 0.08;
     const lift = part("lift", [0, 0, 0], "coil0");
     if (standing) lift.rest = [0, -Math.PI / 2, 0];
@@ -588,16 +642,14 @@ const pinmonCreature = (() => {
           shade,
           tip,
         );
-    // The fin on the back, and one at each side.
-    const top = ["sail", "full"].includes(genes.fins) ? 1.35 : 1,
-      wide = ["side", "full"].includes(genes.fins) ? 1.35 : 1;
+    // The fin on the back. Arms take the place of the side fins.
     const dorsal = part("dorsal", [0, h * 0.86, at(0.32)], "torso");
     if (form === "fish")
       for (let i = 0; i < 4; i++)
         fin(
           dorsal.solid,
           [0, -i * 0.012, 0.08 - i * 0.075],
-          [0, (0.19 - i * 0.03) * top, -0.09],
+          [0, 0.19 - i * 0.03, -0.09],
           0.062,
           [0, 0, 1],
           shade,
@@ -607,25 +659,11 @@ const pinmonCreature = (() => {
       fin(
         dorsal.solid,
         [0, 0, 0],
-        scale([0, whale ? 0.1 : 0.27, whale ? -0.1 : -0.13], top),
+        whale ? [0, 0.1, -0.1] : [0, 0.27, -0.13],
         whale ? 0.075 : 0.13,
         [0, 0, 1],
         shade,
         tip,
-      );
-    for (const [end, side] of sides)
-      fin(
-        part("flip" + end, [side * w * 0.8, -h * 0.4, at(0.22)], "torso").solid,
-        [0, 0, 0],
-        scale(
-          shark ? [side * 0.3, -0.06, -0.17] : [side * 0.22, -0.05, -0.14],
-          wide,
-        ),
-        shark ? 0.1 : 0.085,
-        [0, 0, 1],
-        shade,
-        tip,
-        0.22,
       );
     if (shark)
       for (const [, side] of sides)
@@ -680,7 +718,9 @@ const pinmonCreature = (() => {
       orbit: [0, 0.62 - y, at(0.34)],
       orbitTurn: [-Math.PI / 2, 0, 0],
       collar: [w * front + 0.015, h * front + 0.015],
-      arm: (i) => [w * 0.92, -h * 0.1, at(0.12 + i * 0.16)],
+      arm: (i) => [w * 0.86, -h * 0.3, at(0.16 + i * 0.17)],
+      // Arms open like fins.
+      open: 0.95,
       wing: [0.05, h * 0.8, at(0.3)],
       flank: [w * 0.9, 0, at(0.3)],
       chest: [w * girth(0.4) + 0.004, 0.02, at(0.4)],
@@ -1104,7 +1144,397 @@ const pinmonCreature = (() => {
       },
     };
   }
+  // A bird stands on thin legs. Its wings take the place of arms.
+  function bird(kit, genes, { tall, shape, headSize }) {
+    const { part, coat, shade } = kit;
+    const thick = mix(0.66, 0.78, tall);
+    const hip = mix(0.13, 0.42, tall);
+    const waist = [
+      0.175 * shape.x,
+      0.165 * mix(1, shape.y, 0.6),
+      0.2 * mix(1, shape.z, 0.7) * mix(1, shape.length, 0.4),
+    ];
+    const middle = hip + waist[1] * 0.78;
+    const torso = part("torso", [0, middle, 0]);
+    blob(
+      torso.solid,
+      [0, 0, 0],
+      waist,
+      stripes(genes, coat, shade, 9),
+      2.1,
+      0.12,
+      24,
+    );
+    spots(torso.flat, genes, { size: waist, belly: true }, 14, shade);
+    // A soft breast.
+    blob(
+      torso.solid,
+      [0, -waist[1] * 0.12, waist[2] * 0.3],
+      [waist[0] * 0.8, waist[1] * 0.84, waist[2] * 0.76],
+      tint(coat, "#ffffff", 0.75),
+      2,
+      0,
+      20,
+    );
+    addLegs(kit, genes, 0, {
+      hip: [Math.max(0.075, waist[0] * 0.45), hip, -0.01],
+      thick,
+      splay: 0,
+      color: "#f2a03d",
+    });
+    // Tall birds have long necks, like herons.
+    const from = [0, middle + waist[1] * 0.5, waist[2] * 0.3],
+      to = [
+        0,
+        middle + waist[1] * 0.8 + mix(0, 0.24, tall ** 2),
+        waist[2] * 0.3 + 0.03,
+      ];
+    tube(
+      part("neck", [0, 0, 0]).solid,
+      line(from, to),
+      (t) => mix(0.13, 0.1, t),
+      coat,
+      1,
+      [1, 0, 0],
+      8,
+    );
+    return {
+      root: null,
+      head: [0, to[1] + 0.185 * headSize, to[2]],
+      neck: to,
+      collar: [0.165, 0.16],
+      tail: [0, middle + waist[1] * 0.2, -waist[2] + 0.06],
+      wing: [waist[0] * 0.82, middle + waist[1] * 0.42, -0.01],
+      flank: [waist[0] * 0.9, middle, 0],
+      chest: [0, middle + waist[1] * 0.12, waist[2] * 1.05 + 0.01],
+      ribbon: [0, to[1], to[2] - 0.17],
+      finish: (skull) => {
+        const beak = part("beak", [0, -0.135, skull[2] * 0.86], "head").solid;
+        const horn = "#ffb03b",
+          under = "#e08a2c";
+        // Short, hooked, long or flat, like a sparrow, parrot, heron or duck.
+        const [long, deep, hook, flat] = [
+          [0.12, 0.052, 0.01, 0.8],
+          [0.14, 0.07, 0.085, 0.8],
+          [0.27, 0.042, 0.02, 0.9],
+          [0.17, 0.085, -0.01, 0.34],
+        ][genes.pattern % 4];
+        const duck = flat < 0.5;
+        const width = (t) =>
+          deep * (duck ? (1 - t ** 5) ** 0.5 : (1 - t) ** 0.75);
+        tube(
+          beak,
+          (t) => [0, 0.014 - hook * t * t * t, long * t],
+          width,
+          horn,
+          duck ? flat : 1 / flat,
+          duck ? [1, 0, 0] : [0, 1, 0],
+          14,
+        );
+        tube(
+          beak,
+          (t) => [0, -0.022, long * 0.66 * t],
+          (t) => width(t) * 0.76,
+          under,
+          duck ? flat : 1,
+          [1, 0, 0],
+          8,
+        );
+        if (genes.ears !== "crest") return;
+        // Feathers that rise from the top of the head.
+        const crest = part("crest", [0, skull[1] * 0.86, 0], "head").solid;
+        for (let i = 0; i < 4; i++) {
+          const a = 0.35 + i * 0.42,
+            size = 0.27 - i * 0.025;
+          tube(
+            crest,
+            (t) => [
+              0,
+              Math.cos(a) * size * t - 0.02,
+              0.09 - i * 0.05 - Math.sin(a) * size * t,
+            ],
+            (t) => 0.044 * Math.sin(Math.PI * (0.16 + t * 0.84)) ** 0.7,
+            (t) => (t > 0.66 ? kit.accent : shade),
+            0.45,
+            [0, 1, 0],
+            10,
+          );
+        }
+      },
+    };
+  }
+
+  // Flying insects: a small middle that carries legs and wings, and a long
+  // abdomen behind it.
+  function insect(kit, genes, { tall, shape, headSize, armSize }) {
+    const { part, coat, shade, accent, pale } = kit;
+    const { form } = genes;
+    let [length, fat] = {
+      butterfly: [0.36, 0.062],
+      moth: [0.32, 0.105],
+      dragonfly: [0.8, 0.044],
+      fly: [0.27, 0.145],
+      mosquito: [0.42, 0.05],
+    }[form];
+    length *= mix(1, shape.length, 0.6);
+    fat *= mix(1, shape.x, 0.8);
+    const y = mix(0.24, 0.42, tall) * (form === "mosquito" ? 1.25 : 1);
+    const wide = mix(1, shape.x, 0.5);
+    const size = [0.118 * wide, 0.115 * mix(1, shape.z, 0.4), 0.16];
+    const torso = part("torso", [0, y, 0]);
+    blob(
+      torso.solid,
+      [0, 0, 0],
+      size,
+      form === "moth" ? pale : coat,
+      2.2,
+      0,
+      20,
+    );
+    // The abdomen sways a little, and a mosquito's hangs down.
+    const droop = { mosquito: 0.32, fly: 0.12, moth: 0.18 }[form] ?? 0.05;
+    const abdomen = part("abdomen", [0, y + 0.01, -0.1]);
+    tube(
+      abdomen.solid,
+      (t) => [0, -droop * length * t, -length * t],
+      (t) =>
+        fat *
+        (form === "dragonfly"
+          ? 1 - 0.25 * Math.sin(t * Math.PI) + 0.2 * t
+          : 0.62 + 0.42 * Math.sin(Math.PI * (0.1 + t * 0.7))) *
+        (1 - t ** 7) ** 0.5,
+      (t) =>
+        Math.floor(t * (form === "dragonfly" ? 11 : 7)) % 2 ? shade : coat,
+      1,
+      [1, 0, 0],
+      28,
+    );
+    spots(torso.flat, genes, { size: size.map((v) => v * 0.98) }, 10, shade);
+    const pairs = genes.legs / 2;
+    for (let i = 0; i < pairs; i++) {
+      const t = pairs === 1 ? 0.6 : i / (pairs - 1);
+      addLegs(kit, genes, i, {
+        hip: [size[0] * 0.72, y - 0.035, mix(0.085, -0.1, t)],
+        thick: form === "mosquito" ? 0.34 : 0.44,
+        splay: spread(genes),
+        fan: (0.5 - t) * 0.42,
+        wide: form === "mosquito" ? 1.7 : 1.15,
+        color: shade,
+      });
+    }
+    const neck = [0, y + mix(0.05, 0.12, tall), 0.13];
+    const head = [
+      0,
+      Math.max(neck[1] + 0.07, 0.25 * headSize),
+      neck[2] + 0.17 * headSize,
+    ];
+    if (form === "moth")
+      // A collar of soft fur.
+      for (let i = 0; i < 11; i++) {
+        const a = (i / 11) * Math.PI * 2;
+        blob(
+          torso.solid,
+          [Math.cos(a) * 0.12 * wide, 0.05 + Math.sin(a) * 0.1, 0.1],
+          [0.055, 0.055, 0.06],
+          i % 2 ? light : pale,
+          2,
+          0,
+          10,
+        );
+      }
+    return {
+      root: null,
+      head,
+      neck,
+      collar: [0.15 * wide, 0.14],
+      arm: (i) => [
+        size[0] * 0.85,
+        Math.max(y - 0.005 - i * 0.03, 0.2 * armSize),
+        0.12 - i * 0.12,
+      ],
+      wing: [0.035, y + size[1] * 0.8, 0.01],
+      flank: [size[0], y, 0],
+      chest: [0, y - 0.035, size[2] + 0.02],
+      ribbon: [0, neck[1] + 0.04, -0.04],
+      finish: (skull) => {
+        // Flies and dragonflies have huge eyes on the sides of the head.
+        if (form === "fly" || form === "dragonfly")
+          for (const [end, side] of sides) {
+            const eye = part(
+              "eye" + end,
+              [side * skull[0] * 0.84, form === "fly" ? 0.06 : 0.13, 0.05],
+              "head",
+            );
+            const r = form === "fly" ? 0.14 : 0.13;
+            blob(eye.solid, [0, 0, 0], [r * 0.8, r, r], accent, 2, 0, 18);
+            blob(
+              eye.solid,
+              [side * r * 0.42, r * 0.42, r * 0.5],
+              [r * 0.26, r * 0.26, r * 0.26],
+              light,
+              2,
+              0,
+              10,
+            );
+          }
+        if (form === "mosquito" || form === "butterfly") {
+          const mouth = part("mouth", [0, -0.15, skull[2] * 0.82], "head");
+          const thin = form === "mosquito";
+          tube(
+            mouth.solid,
+            thin
+              ? (t) => [0, -0.075 * t, 0.29 * t]
+              : (t) => {
+                  // A curled tongue.
+                  const a = t * 8,
+                    k = 0.05 * (1 - t * 0.75);
+                  return [0, -Math.sin(a) * k, 0.055 - Math.cos(a) * k];
+                },
+            (t) => (thin ? 0.02 * (1 - t * 0.75) : 0.012),
+            shade,
+            1,
+            [1, 0, 0],
+            thin ? 8 : 26,
+          );
+        }
+      },
+    };
+  }
+
+  // Frogs and toads sit with the chest up, on long folded hind legs.
+  function frog(kit, genes, { tall, shape, headSize, armSize }) {
+    const { part, coat, shade, pale } = kit;
+    const toad = genes.form === "toad";
+    const r = 0.15 * mix(1, shape.x, 0.6) * (toad ? 1.12 : 1);
+    const up = mix(0, 0.13, tall);
+    const long = mix(0.92, 1.3, tall) * (toad ? 0.82 : 1.05);
+    const from = [0, r * 0.92 + 0.02 + up, -0.21 * mix(1, shape.length, 0.6)],
+      to = [0, r + 0.13 + up * 1.5, 0.09];
+    const flat = 0.9 * mix(1, shape.z, 0.25);
+    const torso = part("torso", [0, 0, 0]);
+    const body = (t) => r * (1 - Math.abs(t * 2 - 1) ** 3) ** 0.42;
+    tube(
+      torso.solid,
+      line(from, to),
+      body,
+      stripes(genes, coat, shade, 9),
+      flat,
+      [1, 0, 0],
+      22,
+    );
+    // A pale belly and throat.
+    tube(
+      torso.solid,
+      (t) => add(line(from, to)(mix(0.25, 1, t)), [0, -0.022, 0.022]),
+      (t) => body(mix(0.25, 1, t)) * 0.92,
+      tint(coat, "#ffffff", 0.72),
+      flat,
+      [1, 0, 0],
+      16,
+    );
+    // Bumps on a toad's back, and spots on a frog's.
+    for (let i = 0; i < (toad ? 16 : genes.skin === "spots" ? 9 : 0); i++) {
+      const t = 0.14 + ((i * 0.37) % 0.72),
+        a = 0.35 + ((i * 0.61 + (genes.pattern % 7) * 0.1) % 1) * 2.4;
+      const at = add(line(from, to)(t), [
+        Math.cos(a) * body(t),
+        Math.sin(a) * body(t) * flat * 0.9,
+        -Math.sin(a) * 0.045,
+      ]);
+      const size = toad ? 0.022 + (i % 3) * 0.006 : 0.036;
+      blob(
+        toad ? torso.solid : torso.flat,
+        at,
+        [size, size * 0.8, size],
+        shade,
+        2,
+        0,
+        10,
+      );
+    }
+    const hind = genes.legs / 2 - 1;
+    const shoulder = [r * 0.82, to[1] - 0.06, to[2] - 0.02];
+    for (let i = 0; i <= hind; i++)
+      addLegs(
+        kit,
+        genes,
+        i,
+        i === hind
+          ? {
+              hip: [r * 0.9, from[1] + 0.02, from[2] + 0.05],
+              thick: mix(0.92, 1.1, tall),
+              splay: 0,
+              // The knee is high and in front, and the foot under the hip.
+              knee: [0.11 * long, 0.07 * long, 0.2 * long],
+              foot: [0.05, -0.2 * long],
+            }
+          : { hip: shoulder, thick: 0.72, splay: 0, knee: [0.05, -0.08, 0.03] },
+      );
+    return {
+      root: null,
+      head: [0, to[1] + 0.19 * headSize, to[2] + 0.07],
+      neck: [0, to[1] + 0.03, to[2] + 0.03],
+      collar: [0.19 * mix(1, shape.x, 0.4), 0.175],
+      arm: (i) => [
+        shoulder[0] + 0.02,
+        Math.max(shoulder[1] + 0.02, 0.19 * armSize),
+        shoulder[2] - i * 0.1,
+      ],
+      wing: [0.05, to[1], from[2]],
+      flank: [r, from[1], 0],
+      chest: [0, to[1] - 0.09, to[2] + r * 0.88],
+      ribbon: [0, to[1] + 0.02, to[2] - 0.17],
+      finish: (skull) => {
+        // Eyes on top of the head make the outline of a frog.
+        for (const [end, side] of sides) {
+          const dome = part(
+            "dome" + end,
+            [side * skull[0] * 0.56, skull[1] * 0.92, 0.07],
+            "head",
+          );
+          const k = toad ? 0.085 : 0.1;
+          blob(dome.solid, [0, 0, 0], [k, k, k], coat, 2, 0, 16);
+          // A lighter lid, as the eyes are in the visor.
+          blob(
+            dome.solid,
+            [0, k * 0.2, k * 0.3],
+            [k * 0.72, k * 0.72, k * 0.74],
+            pale,
+            2,
+            0,
+            14,
+          );
+        }
+        for (let i = 0; toad && i < 9; i++) {
+          const a = i * 2.4 + 0.4,
+            d = 0.25 + (i % 3) * 0.24;
+          const [wx, wz] = [Math.cos(a) * d, Math.sin(a) * d - 0.25];
+          blob(
+            kit.part("wart" + i, [0, 0, 0], "head").solid,
+            [
+              wx * skull[0],
+              skull[1] * (1 - wx ** 4 - Math.abs(wz) ** 2.8) ** (1 / 2.8),
+              wz * skull[2],
+            ],
+            scale([1, 0.8, 1], 0.026 + (i % 2) * 0.008),
+            shade,
+            2,
+            0,
+            10,
+          );
+        }
+        smile(kit, skull);
+      },
+    };
+  }
+
   const plans = {
+    bird,
+    ...Object.fromEntries(insects.map((form) => [form, insect])),
+    frog,
+    toad: frog,
+    ...Object.fromEntries(salamanders.map((form) => [form, level])),
+    caecilian: snake,
     walker: level,
     snake,
     "sea snake": snake,
@@ -1118,24 +1548,24 @@ const pinmonCreature = (() => {
   };
 
   // One pair of legs. Splayed legs rise to a knee and reach out sideways.
-  function addLegs(kit, genes, i, { hip, thick, splay, fan = 0 }) {
-    const { part, coat, shade, pale } = kit;
+  function addLegs(kit, genes, i, shape) {
+    const { hip, thick, splay, fan = 0, wide = 1, color } = shape;
+    const { part, shade, pale } = kit;
+    const coat = color ?? kit.coat;
     const [x, y, z] = hip;
     const r = 0.076 * thick;
     const sole = 0.05 * thick;
     const skin = genes.skin === "socks" ? shade : coat;
     for (const [end, side] of sides) {
       const leg = part("leg" + end + i, [side * x, y, z]);
-      const knee = [
-        side * splay * 0.2,
+      const [kx, ky, kz] = shape.knee ?? [
+        splay * 0.2 * wide,
         mix(-(y - sole) * 0.48, 0.1, splay),
         0.008 + fan * 0.6,
       ];
-      const foot = [
-        side * splay * 0.13,
-        -(y - sole) - knee[1],
-        0.012 + fan * 0.6,
-      ];
+      const [ox, oz] = shape.foot ?? [splay * 0.13 * wide, 0.012 + fan * 0.6];
+      const knee = [side * kx, ky, kz],
+        foot = [side * ox, -(y - sole) - ky, oz];
       blob(
         leg.solid,
         [0, 0, 0],
@@ -1329,7 +1759,7 @@ const pinmonCreature = (() => {
         return { arm, fore, side };
       });
       // Long arms open until the hands clear the ground.
-      let open = Math.max(fan[i], below + 0.55);
+      let open = Math.max(fan[i], body.open ?? 0, below + 0.55);
       const { arm, fore, side } = pair[1];
       for (; open < 1.5; open += 0.08) {
         arm.rest = [mantis ? -1.75 : 0, 0, side * open];
@@ -1566,11 +1996,43 @@ const pinmonCreature = (() => {
   }
 
   // Ears beyond the four that every pinmon can have.
-  function ear(kind, side, { coat, shade, accent }) {
+  function ear(kind, side, { coat, shade, accent, form }) {
     const solid = [],
       flat = [];
     const inner = tint(shade, "#ffffff", 0.25);
-    if (kind === "elephant") {
+    if (kind === "antennae") {
+      // Long on butterflies, like combs on moths, and short on the others.
+      const long = { butterfly: 0.36, moth: 0.3, mosquito: 0.26 }[form] ?? 0.15;
+      const path = (t) => [
+        side * (long * 0.55 * t - 0.06),
+        long * Math.sin(t * 1.5),
+        0.05 + long * 0.5 * t * t,
+      ];
+      tube(solid, path, (t) => 0.017 - 0.006 * t, shade, 1, [1, 0, 0], 12);
+      if (form === "moth" || form === "mosquito")
+        for (let i = 2; i <= 8; i++)
+          for (const way of [-1, 1])
+            tube(
+              solid,
+              line(
+                path(i / 8),
+                add(path(i / 8), [
+                  way * 0.09 * Math.sin(0.5 + i * 0.28),
+                  0.03,
+                  0,
+                ]),
+              ),
+              (t) => (form === "moth" ? 0.013 : 0.007) * (1 - t * 0.6),
+              accent,
+              1,
+              [0, 0, 1],
+              2,
+            );
+      else {
+        const r = form === "butterfly" ? 0.036 : 0.024;
+        blob(solid, path(1), [r, r, r], accent, 2, 0, 10);
+      }
+    } else if (kind === "elephant") {
       blob(
         solid,
         [side * 0.27, -0.13, -0.05],
@@ -1892,6 +2354,39 @@ const pinmonCreature = (() => {
             ball(path(0.84), [0.04, 0.044, 0.034], accent);
           }
         },
+        // Tail feathers, open like a fan.
+        fan: () => {
+          const count = n > 2 ? 3 : 5;
+          for (let k = 0; k < count; k++) {
+            const a = (k / (count - 1)) * 2 - 1;
+            limb(
+              (t) =>
+                out(
+                  (0.36 - 0.05 * a * a) * t,
+                  0.03 + 0.15 * t * t - 0.012 * Math.abs(a),
+                  a * 0.21 * t,
+                ),
+              (t) => (0.03 + 0.036 * Math.sin(t * 2.4)) * end(t),
+              (t) => (t > 0.76 ? accent : k % 2 ? pale : shade),
+              0.28,
+              12,
+            );
+          }
+        },
+        // A tall flat tail for swimming, with a fin above and below.
+        paddle: () => {
+          const path = (t) => out(0.52 * t, 0.02 + 0.09 * t * t);
+          limb(path, (t) => 0.075 * (1 - t) ** 0.8 + 0.008);
+          tube(
+            tail.solid,
+            (t) => path(0.1 + t * 0.96),
+            (t) => 0.15 * s * Math.sin(Math.PI * (0.06 + t * 0.92)) ** 0.7,
+            (t) => (t > 0.8 ? accent : shade),
+            0.16,
+            [0, 1, 0],
+            16,
+          );
+        },
         // A whale's tail: flat, with two lobes.
         fluke: () => {
           const path = (t) => out(0.4 * t, 0.01 + 0.14 * t * t);
@@ -1963,96 +2458,111 @@ const pinmonCreature = (() => {
   function addWings(kit, genes, body) {
     const { part, stage, coat, shade, accent, pale, rim, glow } = kit;
     const span = [0.36, 0.42, 0.52, 0.58, 0.64][stage];
+    if (insects.includes(genes.form)) return addInsectWings(kit, genes, body);
     const tip = stage === 4 ? glow : accent;
     const [x, y, z] = body.wing;
     for (const [end, side] of sides) {
       const wing = part("wing" + end, [side * x, y, z], body.root);
       blob(wing.solid, [0, 0, 0], [0.045, 0.05, 0.045], shade, 2, 0, 12);
-      if (genes.wings === "feather")
-        for (let i = 0; i < 6; i++) {
-          const a = 0.95 - i * 0.3,
-            long = span * (1 - i * 0.09);
-          tube(
-            wing.solid,
-            (t) => [
-              side * Math.cos(a) * long * t,
-              Math.sin(a) * long * t + 0.05 * Math.sin(t * 3),
-              -0.02 - 0.09 * t - i * 0.006,
-            ],
-            (t) => 0.064 * Math.sin(Math.PI * (0.2 + t * 0.8)) ** 0.75,
-            (t) => (t > 0.74 ? tip : i % 2 ? light : pale),
-            0.24,
-            [0, 1, 0],
-            10,
-          );
-        }
-      else if (genes.wings === "bat") {
-        const top = (u) => [
-          side * span * u,
-          span * (0.5 * Math.sin(u * 2.5) + 0.12),
-          -0.03 - 0.13 * u,
-        ];
+      // Long feathers that open like a hand.
+      for (let i = 0; i < 6; i++) {
+        const a = 0.95 - i * 0.3,
+          long = span * (1 - i * 0.09);
         tube(
           wing.solid,
-          (t) => scale(top(t), Math.min(1, t * 4)),
-          (t) => 0.026 * (1 - t * 0.7),
-          shade,
-          1,
-          [0, 0, 1],
-          14,
+          (t) => [
+            side * Math.cos(a) * long * t,
+            Math.sin(a) * long * t + 0.05 * Math.sin(t * 3),
+            -0.02 - 0.09 * t - i * 0.006,
+          ],
+          (t) => 0.064 * Math.sin(Math.PI * (0.2 + t * 0.8)) ** 0.75,
+          (t) => (t > 0.74 ? tip : i % 2 ? light : pale),
+          0.24,
+          [0, 1, 0],
+          10,
         );
-        const drop = (u) =>
-          span *
-          (0.74 - 0.5 * u) *
-          (0.72 + 0.28 * Math.abs(Math.cos(u * Math.PI * 3)));
-        const skin = (u, v) =>
-          add(top(u), [0, -v * drop(u), -0.02 * Math.sin(v * 3)]);
-        for (const face of [1, -1])
-          surface(
-            wing.flat,
-            (u, v) => add(skin(u, v), [0, 0, face * 0.004]),
-            24,
-            5,
-            stage === 4 ? glow : tint(shade, accent, 0.55),
-            (v) => [side * span * 0.5, 0, -face * 3],
-          );
-        for (const u of [1 / 3, 2 / 3, 0.985])
+      }
+    }
+  }
+  // Two pairs of wings, or one for flies and mosquitoes, made of flat lobes.
+  // Butterflies and moths are colorful, and the others see-through.
+  function addInsectWings(kit, genes, body) {
+    const { part, stage, coat, shade, accent, glow } = kit;
+    const { form, pattern } = genes;
+    const span = [0.8, 0.88, 1, 1.08, 1.16][stage];
+    const tip = stage === 4 ? glow : accent;
+    // Each wing: how far out, up and back it goes, its length and width.
+    const wings = {
+      butterfly: [
+        [0.74, 0.66, -0.12, 0.66, 0.21],
+        [0.94, -0.1, -0.3, 0.46, 0.165],
+      ],
+      moth: [
+        [0.92, 0.36, -0.2, 0.62, 0.18],
+        [0.8, 0.02, -0.55, 0.42, 0.15],
+      ],
+      dragonfly: [
+        [0.97, 0.26, 0.12, 0.64, 0.08],
+        [0.95, 0.14, -0.3, 0.58, 0.092],
+      ],
+      fly: [[0.55, 0.36, -0.75, 0.46, 0.1]],
+      mosquito: [[0.4, 0.36, -0.84, 0.48, 0.055]],
+    }[form];
+    const painted = form === "butterfly" || form === "moth";
+    const clear = tint(coat, "#ffffff", 0.78);
+    const [x, y, z] = body.wing;
+    for (const [end, side] of sides) {
+      const wing = part("wing" + end, [side * x, y, z], body.root).solid;
+      blob(wing, [0, 0, 0], [0.036, 0.04, 0.05], shade, 2, 0, 12);
+      for (const [i, [out, up, back, long, fat]] of wings.entries()) {
+        const way = scale([side * out, up, back], long * span);
+        // Painted wings stand up, and clear ones lie flat.
+        const along = painted ? [-side * up, out, 0] : [0, 0.6, 1];
+        const lobe = (from, to, width, color, flat) =>
           tube(
-            wing.solid,
-            (t) => skin(u, t),
-            (t) => 0.013 * (1 - t * 0.6),
+            wing,
+            (t) => scale(way, mix(from, to, t)),
+            (t) =>
+              width * Math.sin(Math.PI * (0.07 + t ** 1.25 * 0.925)) ** 0.62,
+            color,
+            flat,
+            along,
+            18,
+          );
+        const width = fat * span;
+        if (!painted) {
+          lobe(0, 1, width, (t) => (t > 0.86 ? tip : clear), 0.12);
+          // A vein along each wing.
+          tube(
+            wing,
+            (t) => add(scale(way, t * 0.9), [0, 0.012, 0]),
+            () => 0.008,
             shade,
             1,
             [0, 0, 1],
-            6,
+            8,
           );
-      } else
-        for (const [a, long, fat] of [
-          [0.62, span, 0.115],
-          [-0.18, span * 0.74, 0.09],
-        ]) {
-          tube(
-            wing.solid,
-            (t) => [
-              side * Math.cos(a) * long * t,
-              Math.sin(a) * long * t,
-              -0.02 - 0.06 * t,
-            ],
-            (t) => fat * Math.sin(Math.PI * (0.06 + t * 0.94)) ** 0.6,
-            (t) =>
-              t > 0.82
-                ? tip
-                : t > 0.3 && t < 0.42
-                  ? rim
-                  : tint(coat, "#ffffff", 0.75),
-            0.1,
-            [0, 1, 0],
-            16,
-          );
+          continue;
         }
+        lobe(0, 1, width, shade, 0.09);
+        lobe(0.14, 0.86, width * 0.74, i ? tip : tint(tip, coat, 0.25), 0.17);
+        // Eye spots.
+        const at = scale(way, 0.6 + (pattern % 3) * 0.05);
+        const k = form === "moth" ? 0.058 : 0.042;
+        for (const face of [-1, 1])
+          for (const [n, color] of [light, "#26213f"].entries())
+            blob(
+              wing,
+              add(at, [0, 0, face * (0.012 + n * 0.006)]),
+              [k * (1 - n * 0.45), k * (1 - n * 0.45), 0.01],
+              color,
+              2,
+              0,
+              12,
+            );
+      }
     }
   }
-
   function addBack(kit, genes, body) {
     const { part, shade, accent, rim } = kit;
     if (genes.back === "spikes")
@@ -2341,7 +2851,7 @@ const pinmonCreature = (() => {
     const angles = pinmonBody.pose(time, walking, false);
     const pairs = genes.legs / 2,
       upright = genes.orientation === "vertical";
-    const splay = upright ? 0 : splays[pairs];
+    const splay = spread(genes);
     const tentacles = soft.includes(genes.form);
     if (walking) {
       const lift = genes.legs === 2 ? 0.05 : 0.016;
@@ -2372,6 +2882,30 @@ const pinmonCreature = (() => {
           angles["foot" + end + i] = {
             turn: [-(s(phase) * reach + up * 0.95) * 0.8 * (1 - splay), 0, 0],
           };
+        }
+    }
+    // Frogs and toads hop: the hind legs push together, and tuck in the air.
+    if (walking && frogs.includes(genes.form)) {
+      const toad = genes.form === "toad",
+        beat = t * (toad ? 6 : 7.5),
+        air = Math.max(0, s(beat)),
+        push = Math.max(0, s(beat + 0.5)),
+        // The feet leave the ground before the legs stretch.
+        kick = air * air;
+      angles.root = {
+        move: [0, air * (toad ? 0.17 : 0.24) * (1 + genes.height * 0.05), 0],
+        turn: [-0.2 * s(beat + 0.7) * air, 0, 0],
+      };
+      for (let i = 0; i < pairs; i++)
+        for (const [end] of sides) {
+          const hind = i === pairs - 1;
+          angles["leg" + end + i] = {
+            turn: [kick * (hind ? 0.75 : -0.6), 0, 0],
+          };
+          angles["shin" + end + i] = {
+            turn: [hind ? -push * kick * 0.35 : kick * 0.5, 0, 0],
+          };
+          angles["foot" + end + i] = { turn: [kick * (hind ? 0.15 : 0), 0, 0] };
         }
     }
     // Long arms swing less, and so do raised ones. A mantis keeps its still.
@@ -2406,12 +2940,21 @@ const pinmonCreature = (() => {
           0,
         ],
       };
-    const flap =
-      genes.wings === "insect"
-        ? s(t * 38) * 0.22
-        : s(t * (walking ? 7 : 2.2)) * (walking ? 0.34 : 0.14);
+    const flap = s(t * (walking ? 7 : 2.2)) * (walking ? 0.34 : 0.14);
     angles.wingL = { turn: [0, 0.18, -flap] };
     angles.wingR = { turn: [0, -0.18, flap] };
+    if (insects.includes(genes.form)) {
+      // Butterflies and moths close their wings behind them. The others beat
+      // theirs too fast to follow.
+      const slow = { butterfly: 5, moth: 8 }[genes.form];
+      const close = (0.5 + 0.5 * s(t * slow * (walking ? 2 : 0.6))) * 0.85,
+        buzz = s(t * 41) * 0.16;
+      angles.wingL = { turn: slow ? [0, -close, 0] : [0, 0, -buzz] };
+      angles.wingR = { turn: slow ? [0, close, 0] : [0, 0, buzz] };
+      angles.abdomen = {
+        turn: [s(t * 2.1) * 0.05, s(t * (walking ? 4 : 1.3)) * 0.08, 0],
+      };
+    }
     angles.flipL = { turn: [0, 0, s(t * (walking ? 8 : 2)) * 0.22] };
     angles.flipR = { turn: [0, 0, -s(t * (walking ? 8 : 2)) * 0.22] };
     angles.orbit = { turn: [0, t * 0.8, 0], move: [0, s(t * 1.5) * 0.02, 0] };
@@ -2458,7 +3001,7 @@ const pinmonCreature = (() => {
         angles.dorsal = { turn: [0, s(t * 16) * 0.16, 0] };
     }
     // A snake moves by passing a wave along its body.
-    if (/snake/.test(genes.form))
+    if (/snake|caecilian/.test(genes.form))
       for (let i = 0; i < coils; i++)
         angles["coil" + i] = {
           move: [

@@ -12,6 +12,8 @@ const pinmonGenes = (() => {
     form: [
       ...["upright", "walker", "snake", "fish", "shark", "whale"],
       ...["sea snake", "seahorse", "squid", "octopus", "jellyfish"],
+      ...["bird", "butterfly", "moth", "dragonfly", "fly", "mosquito"],
+      ...["frog", "toad", "salamander", "newt", "axolotl", "caecilian"],
     ],
     height: digits,
     legs: [0, 2, 4, 6, 8],
@@ -25,9 +27,9 @@ const pinmonGenes = (() => {
     tails: digits,
     tailShape: [
       ...["curl", "fluffy", "whip", "blade", "lizard"],
-      ...["arrow", "club", "stinger", "plume", "fluke"],
+      ...["arrow", "club", "stinger", "plume", "fluke", "fan", "paddle"],
     ],
-    wings: ["none", "feather", "bat", "insect"],
+    wings: ["none", "feather", "insect"],
     fins: ["none", "sail", "side", "full"],
     horns: ["none", "single", "pair", "antlers"],
     back: ["none", "spikes", "shell"],
@@ -40,6 +42,7 @@ const pinmonGenes = (() => {
     ears: [
       ...["pointed", "folded", "rounded", "tufted"],
       ...["elephant", "hippo", "rabbit", "fin", "gills"],
+      ...["none", "crest", "antennae"],
     ],
     eyes: ["round", "tall", "square", "wide"],
     markings: ["diamonds", "chevrons", "bands", "freckles"],
@@ -47,56 +50,141 @@ const pinmonGenes = (() => {
   // How common each option is, when options are not equally likely.
   const chances = {
     dna: () => [4, 3, 3, 2],
-    form: () => [2, 5, 1, 2, 2, 2, 1, 2, 2, 2, 2],
+    form: () => [
+      ...[2, 5, 1, 2, 2, 2, 1, 2, 2, 2, 2],
+      ...[1, 3, 2, 3, 2, 2],
+      ...[3, 2, 2, 2, 3, 2],
+    ],
     legs: ({ form }) =>
-      ({ upright: [0, 9, 1, 0, 0], walker: [0, 2, 8, 3, 4] })[form] ?? [
-        1, 1, 1, 1, 2,
-      ],
+      ({ upright: [0, 9, 1, 0, 0], walker: [0, 2, 8, 3, 4] })[form] ??
+      (insects.includes(form) ? [0, 1, 3, 8] : [1, 1, 3, 1, 2]),
     arms: ({ form }) =>
-      ({ upright: [1, 12, 4, 3], seahorse: [3, 3, 1, 0] })[form] ?? [
-        14, 4, 1, 1,
-      ],
-    armLength: () => [3, 5, 3, 2],
-    armShape: () => [5, 3, 5, 2, 2, 1, 2],
+      ({ upright: [1, 12, 4, 3], seahorse: [3, 3, 1, 0] })[form] ??
+      (swimmers.includes(form) ? [0, 8, 1, 1] : [14, 4, 1, 1]),
+    armLength: ({ form }) =>
+      swimmers.includes(form) ? [4, 5, 2, 1] : [3, 5, 3, 2],
+    // Swimmers have flippers most of the time.
+    armShape: ({ form }) =>
+      swimmers.includes(form) ? [3, 0, 0, 12, 2, 0, 1] : [5, 3, 5, 2, 2, 1, 2],
     tailLength: () => [3, 4, 5],
     tails: ({ tailLength }) =>
       tailLength === "small" ? [1, 9] : [2, 12, 5, 4, 3, 2, 2, 2, 1, 2],
-    wings: ({ dna }) => (dna === "aerial" ? [0, 3, 3, 2] : [1, 0, 0, 0]),
     horns: () => [6, 2, 3, 1],
     back: () => [6, 3, 2],
     skin: () => [4, 3, 3, 2],
   };
-  // Pairs of genes that must agree. A body always follows its DNA.
   const only = (dna, list) => (d, value) =>
     !list.includes(value) || dna.includes(d);
-  const land = ["terrestrial", "aerial"],
+  const land = ["terrestrial"],
     water = ["aquatic", "amphibious"];
-  // The orientation of each form, and how many legs it can have.
+  // The DNA and orientation of each form, and how many legs it can have.
   const forms = {
-    upright: ["vertical", [2, 4]],
-    walker: ["horizontal", [2, 4, 6, 8]],
-    snake: ["horizontal", [0]],
-    fish: ["horizontal", [0]],
-    shark: ["horizontal", [0]],
-    whale: ["horizontal", [0]],
-    "sea snake": ["vertical", [0]],
-    seahorse: ["vertical", [0]],
-    squid: ["vertical", [6, 8]],
-    octopus: ["vertical", [8]],
-    jellyfish: ["vertical", [4, 6, 8]],
+    upright: [["terrestrial", "aquatic"], "vertical", [2, 4]],
+    walker: [["terrestrial", "aquatic"], "horizontal", [2, 4, 6, 8]],
+    snake: [["terrestrial", "aquatic"], "horizontal", [0]],
+    fish: [["aquatic"], "horizontal", [0]],
+    shark: [["aquatic"], "horizontal", [0]],
+    whale: [["aquatic"], "horizontal", [0]],
+    "sea snake": [["aquatic"], "vertical", [0]],
+    seahorse: [["aquatic"], "vertical", [0]],
+    squid: [["aquatic"], "vertical", [6, 8]],
+    octopus: [["aquatic"], "vertical", [8]],
+    jellyfish: [["aquatic"], "vertical", [4, 6, 8]],
+    bird: [["aerial"], "vertical", [2]],
+    butterfly: [["aerial"], "horizontal", [2, 4, 6]],
+    moth: [["aerial"], "horizontal", [2, 4, 6]],
+    dragonfly: [["aerial"], "horizontal", [2, 4, 6]],
+    fly: [["aerial"], "horizontal", [2, 4, 6]],
+    mosquito: [["aerial"], "horizontal", [2, 4, 6]],
+    frog: [["amphibious"], "horizontal", [2, 4]],
+    toad: [["amphibious"], "horizontal", [2, 4]],
+    salamander: [["amphibious"], "horizontal", [2, 4]],
+    newt: [["amphibious"], "horizontal", [2, 4]],
+    axolotl: [["amphibious"], "horizontal", [2, 4]],
+    caecilian: [["amphibious"], "horizontal", [0]],
   };
-  const seaForms = Object.keys(forms).slice(3),
-    tentacles = ["squid", "octopus", "jellyfish"];
+  const swimmers = ["fish", "shark", "whale"],
+    insects = ["butterfly", "moth", "dragonfly", "fly", "mosquito"],
+    amphibians = ["frog", "toad", "salamander", "newt", "axolotl"];
+  // What nature gives to some forms. Other genes stay free.
+  const bare = { horns: ["none"], back: ["none"] };
+  const insect = {
+    ...bare,
+    armShape: ["pincer", "mantis", "bug"],
+    tails: [0],
+    wings: ["insect"],
+    feet: ["talons"],
+    ears: ["antennae"],
+  };
+  const amphibian = {
+    ...bare,
+    armShape: ["hands", "flipper"],
+    tails: [0],
+    fins: ["none"],
+    ears: ["none"],
+  };
+  const tailed = {
+    ...amphibian,
+    tailLength: ["medium", "long"],
+    tails: [1],
+  };
+  const nature = {
+    squid: { back: ["none"], tails: [0] },
+    octopus: { back: ["none"], tails: [0] },
+    jellyfish: { ...bare, tails: [0] },
+    // A bird's wings are its arms.
+    bird: {
+      ...bare,
+      arms: [0],
+      tails: digits.slice(1),
+      tailShape: ["plume", "fan"],
+      wings: ["feather"],
+      feet: ["talons"],
+      ears: ["tufted", "none", "crest"],
+    },
+    ...Object.fromEntries(insects.map((form) => [form, insect])),
+    frog: amphibian,
+    toad: amphibian,
+    salamander: { ...tailed, tailShape: ["lizard"] },
+    newt: { ...tailed, tailShape: ["paddle"], fins: ["none", "sail"] },
+    axolotl: {
+      ...tailed,
+      ...{ tailShape: ["paddle"], fins: ["none", "sail"], ears: ["gills"] },
+    },
+    caecilian: { ...amphibian, arms: [0] },
+  };
+  // Only the forms above have these.
+  const special = {
+    ears: ["none", "crest", "antennae"],
+    tailShape: ["fan", "paddle"],
+  };
   const mostTails = { small: 1, medium: 5, long: 9 };
+  // Genes that must agree, two or three at a time, and the test they pass.
   const rules = [
-    ["orientation", "form", (o, form) => forms[form][0] === o],
-    ["form", "legs", (form, legs) => forms[form][1].includes(legs)],
-    ["dna", "form", only(["aquatic"], seaForms)],
-    // Without legs there is no tail, and tentacles leave no room for one.
+    ["orientation", "form", (o, form) => forms[form][1] === o],
+    ["dna", "form", (d, form) => forms[form][0].includes(d)],
+    // Every amphibious form is horizontal.
+    ["dna", "orientation", (d, o) => d !== "amphibious" || o === "horizontal"],
+    ["form", "legs", (form, legs) => forms[form][2].includes(legs)],
+    ...["arms", "armShape", "tailLength", "tails", "tailShape"]
+      .concat("wings", "fins", "horns", "back", "feet", "ears")
+      .map((gene) => [
+        "form",
+        gene,
+        (form, value) =>
+          nature[form]?.[gene]?.includes(value) ??
+          !special[gene]?.includes(value),
+      ]),
+    // Insects have six limbs, and amphibians with legs have four.
+    [
+      ...["form", "legs", "arms"],
+      (form, legs, arms) =>
+        insects.includes(form)
+          ? legs + arms === 6
+          : !amphibians.includes(form) || legs + arms === 4,
+    ],
+    // Without legs there is no tail.
     ["legs", "tails", (legs, n) => legs > 0 || n === 0],
-    ["form", "tails", (form, n) => n === 0 || !tentacles.includes(form)],
-    ["form", "back", (form, b) => b === "none" || !tentacles.includes(form)],
-    ["form", "horns", (form, h) => form !== "jellyfish" || h === "none"],
     // Monkeys and sloths have long arms, and penguins short ones.
     [
       "armShape",
@@ -108,53 +196,74 @@ const pinmonGenes = (() => {
           flipper: ["short", "medium"],
         })[shape]?.includes(length) ?? true,
     ],
-    ["dna", "armShape", only(land, ["monkey", "sloth", "mantis"])],
+    [
+      "dna",
+      "armShape",
+      only(["terrestrial", "aerial"], ["monkey", "sloth", "mantis"]),
+    ],
     ["dna", "armShape", (d, s) => d !== "terrestrial" || s !== "flipper"],
     ["tailLength", "tails", (length, n) => n <= mostTails[length]],
     // Only aerial pinmons fly, and they all do.
     ["dna", "wings", (d, wings) => (d === "aerial") === (wings !== "none")],
-    // Aquatic pinmons always have fins. Amphibious ones may.
-    ["dna", "fins", (d, fins) => d !== "aquatic" || fins !== "none"],
+    // Aquatic pinmons have fins. On horizontal ones, arms take their place.
+    [
+      ...["dna", "orientation", "fins"],
+      (d, o, fins) =>
+        d !== "aquatic" || (o === "horizontal") === (fins === "none"),
+    ],
+    [
+      ...["dna", "orientation", "arms"],
+      (d, o, arms) => d !== "aquatic" || o === "vertical" || arms > 0,
+    ],
+    [
+      ...["dna", "orientation", "ears"],
+      (d, o, ears) => d !== "aquatic" || o === "vertical" || ears !== "fin",
+    ],
     ["dna", "fins", only(water, ["sail", "side", "full"])],
     ["dna", "tailShape", only(water, ["fluke"])],
-    ["dna", "tailShape", only(land, ["fluffy", "plume"])],
+    ["dna", "tailShape", only(["terrestrial", "aerial"], ["fluffy", "plume"])],
     ["dna", "feet", only(water, ["webbed"])],
-    ["dna", "feet", only(land, ["hooves", "boots", "talons"])],
+    [
+      "dna",
+      "feet",
+      only(["terrestrial", "aerial"], ["hooves", "boots", "talons"]),
+    ],
     ["dna", "feet", (d, feet) => d !== "aquatic" || feet === "webbed"],
     ["dna", "ears", only(water, ["fin", "gills"])],
     [
       "dna",
       "ears",
-      only(land, ["pointed", "folded", "tufted", "elephant", "rabbit"]),
+      only(
+        ["terrestrial", "aerial"],
+        ["pointed", "folded", "tufted", "elephant", "rabbit"],
+      ),
     ],
     ["dna", "horns", only(land, ["antlers"])],
     // A shell, wings and a sail all need the middle of the back.
     ["wings", "back", (wings, back) => wings === "none" || back !== "shell"],
-    ["dna", "back", (d, back) => d !== "aerial" || back !== "shell"],
     [
       "fins",
       "back",
       (fins, back) => back === "none" || fins === "none" || fins === "side",
     ],
   ];
-  const agree = (gene, value, other, its) =>
-    rules.every(([a, b, test]) =>
-      a === gene && b === other
-        ? test(value, its)
-        : a === other && b === gene
-          ? test(its, value)
-          : true,
-    );
+  // Whether some genes break no rule. A rule waits until all its genes are
+  // known.
+  const fit = (genes, touching) =>
+    rules.every((rule) => {
+      const names = rule.slice(0, -1);
+      return (
+        !names.includes(touching) ||
+        names.some((name) => genes[name] === undefined) ||
+        rule.at(-1)(...names.map((name) => genes[name]))
+      );
+    });
   // The values of a gene that fit every other gene given.
   const options = (gene, others = {}) =>
-    limits[gene].filter((value) =>
-      Object.keys(others).every(
-        (other) => other === gene || agree(gene, value, other, others[other]),
-      ),
-    );
+    limits[gene].filter((value) => fit({ ...others, [gene]: value }, gene));
   // Whether some complete body has all of these genes.
   const linked = Object.keys(limits).filter((gene) =>
-    rules.some(([a, b]) => a === gene || b === gene),
+    rules.some((rule) => rule.includes(gene)),
   );
   function possible(genes) {
     for (const gene in genes)
@@ -341,7 +450,6 @@ const pinmonGenes = (() => {
       create,
       limits,
       options,
-      agree,
       possible,
       teaches,
       learn,

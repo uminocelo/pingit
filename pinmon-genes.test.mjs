@@ -34,33 +34,47 @@ test("DNA comes from the first login and the seed, not the ID", () => {
   }
   assert.equal(seen.size, 4);
 });
+const insects = ["butterfly", "moth", "dragonfly", "fly", "mosquito"];
 test("bodies follow the rules and every option appears", () => {
   const seen = {};
   for (let id = 1; id <= 4000; id++) {
     const g = genes.create(player(id, { seed: "s" + id }), {}, polyglot);
-    const sea = {
-      horizontal: { 0: ["snake", "fish", "shark", "whale"] },
-      vertical: { 0: ["sea snake", "seahorse"] },
-    };
-    const soft = ["squid", "octopus", "jellyfish"];
-    const plain = g.orientation === "vertical" ? "upright" : "walker";
-    if (g.dna === "aquatic")
-      assert(
-        (g.legs
-          ? [plain, ...(plain === "upright" ? soft : [])]
-          : sea[g.orientation][0]
-        ).includes(g.form),
-      );
-    else {
-      assert.equal(g.form, g.legs ? plain : "snake");
-      if (plain === "upright") assert([2, 4].includes(g.legs));
-    }
-    if (g.form === "octopus") assert.equal(g.legs, 8);
+    const { dna, form, legs, arms, tails } = g;
+    const level = g.orientation === "horizontal";
+    const bodies = {
+      terrestrial: level ? (legs ? ["walker"] : ["snake"]) : ["upright"],
+      aquatic: level
+        ? legs
+          ? ["walker"]
+          : ["snake", "fish", "shark", "whale"]
+        : legs
+          ? ["upright", "squid", "octopus", "jellyfish"]
+          : ["sea snake", "seahorse"],
+      aerial: level ? insects : ["bird"],
+      amphibious: legs
+        ? ["frog", "toad", "salamander", "newt", "axolotl"]
+        : ["caecilian"],
+    }[dna];
+    assert(bodies.includes(form), JSON.stringify(g));
+    if (form === "upright") assert([2, 4].includes(legs));
+    if (form === "octopus") assert.equal(legs, 8);
     // No legs, no tail.
-    if (!g.legs || soft.includes(g.form)) assert.equal(g.tails, 0);
-    assert.equal(g.dna === "aerial", g.wings !== "none");
-    if (g.dna === "aquatic") assert.notEqual(g.fins, "none");
-    if (["terrestrial", "aerial"].includes(g.dna)) {
+    if (!legs) assert.equal(tails, 0);
+    assert.equal(dna === "aerial", g.wings !== "none");
+    if (dna === "aerial") assert(legs >= 2);
+    if (insects.includes(form)) assert.equal(legs + arms, 6);
+    if (form === "bird") assert(legs === 2 && arms === 0 && tails > 0);
+    if (dna === "amphibious") {
+      assert.equal(legs + arms, legs ? 4 : 0);
+      const tailed = ["salamander", "newt", "axolotl"].includes(form);
+      assert.equal(tails, tailed ? 1 : 0);
+    }
+    // Arms take the place of fins on horizontal sea animals.
+    if (dna === "aquatic") {
+      assert.equal(g.fins === "none", level);
+      if (level) assert(arms >= 2 && g.ears !== "fin");
+    }
+    if (["terrestrial", "aerial"].includes(dna)) {
       assert.equal(g.fins, "none");
       assert.notEqual(g.feet, "webbed");
     }
@@ -94,7 +108,7 @@ test("fixed genes are kept, and the others make room for them", () => {
     assert.equal(kept.legs, 8);
     assert.equal(kept.tails, 9);
     assert.equal(kept.tailLength, "long");
-    assert.equal(genes.create(player(id), { wings: "bat" }).dna, "aerial");
+    assert.equal(genes.create(player(id), { wings: "insect" }).dna, "aerial");
     // Any single choice is possible for every player.
     for (const [gene, list] of Object.entries(genes.limits)) {
       const value = list[id % list.length];
@@ -105,12 +119,12 @@ test("fixed genes are kept, and the others make room for them", () => {
   }
   for (const legs of [1, 3, 9, -2, "8", null])
     assert([0, 2, 4, 6, 8].includes(genes.create(player(1), { legs }).legs));
-  // Three genes that fit in pairs, but not together.
+  // Three genes that cannot go together.
   const three = { dna: "terrestrial", orientation: "vertical", legs: 8 };
   assert(!genes.possible(three));
   assert.notEqual(genes.create(player(1), three).legs, 8);
   // The first of two choices that cannot go together wins.
-  const g = genes.create(player(1), { dna: "aquatic", wings: "bat" });
+  const g = genes.create(player(1), { dna: "aquatic", wings: "feather" });
   assert.equal(g.wings, "none");
   assert.match(genes.create(player(1), { coat: "url(x)" }).coat, /^#/);
 });
