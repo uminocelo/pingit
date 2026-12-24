@@ -1,14 +1,53 @@
 # Pingit releases
 
-## Unreleased
+## v0.3.0 · New routes and resumable sync
+
+Climb three new language routes, collect their postcards and sync large
+GitHub accounts reliably.
+
+### Changes since v0.2.0
 
 - Climb three new Skyrunner routes: Iron peaks, Message isles and Lambda
-  heights. Each has its own postcard in the new Records gallery. Existing
-  Three skies postcards are kept.
+  heights. Choose one under **Language routes** in Skyrunner.
+- Each route has its own postcard. See them all in **Records → Postcards**,
+  under the trophy icon. Existing Three skies postcards are kept.
 - Large accounts sync reliably. An interrupted sync continues where it
   stopped, and later syncs fetch only repositories that changed.
-- The database moves to schema 8. Back it up before upgrading, since older
-  versions cannot open it.
+- Both game repositories now run their tests in CI.
+
+### Install and upgrade
+
+Download the bundled source archive and SHA256SUMS from the release.
+Run `shasum -a 256 -c SHA256SUMS`, extract the archive and enter the
+`pingit-0.3.0` directory. Run `docker compose up --build` and open
+http://localhost:3000.
+
+For a prebuilt image, use `ghcr.io/uminocelo/pingit:0.3.0` once the
+container publication workflow has completed.
+
+**Back up the SQLite volume before upgrading.** The database moves to schema 8
+on first start and v0.2.0 cannot open it afterwards. To roll back, stop the
+service, restore the pre-upgrade database and return to the v0.2.0 image or
+source. The [hosting guide](HOSTING.md) has backup and restore commands.
+Keep the same Compose project name and browser origin to retain server data
+and local game saves.
+
+### Release validation
+
+64 automated tests, both game suites, both Chromium browser journeys and the
+packaged image checks passed. A database created by the published v0.2.0
+image was upgraded with its account, session and progress intact, and
+v0.2.0 refused to open the upgraded copy. The route picker, new postcards and
+gallery were tested by hand with a PS4 controller.
+
+### Known limits
+
+- Resuming was tested against a simulated GitHub with 300 repositories, not
+  a real account of that size.
+- One very large account occupies the single sync worker while it runs.
+- Language changes GitHub makes without a push can take up to 30 days to show.
+- A PS4 controller is the only physical controller tested so far.
+- Pets, Skyrunner records and nickname postcards stay in each browser.
 
 ## v0.2.0 · Controllers and public hosting
 
