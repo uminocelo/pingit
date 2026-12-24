@@ -94,6 +94,7 @@ time {
 }
 #hatchery button {
   background: #ffffff24;
+  margin: 4px;
 }
 #hatchery .nest {
   display: flex;

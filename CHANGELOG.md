@@ -12,7 +12,8 @@
   The body comes from your GitHub ID and the date your
   account was created, and the elements from your languages.
 - Already have a pinmon? Keep it, or hatch a new one once, under pinmon →
-  **Egg**. XP, stage, badges and your pet stay the same.
+  **Egg**. XP, stage, badges and your pet stay the same. You can also load your
+  egg file from the [Incubator](https://github.com/uminocelo/pingit-incubator).
 - Move your pet and best score to another browser with a Memory Card file,
   under Games. You can switch back to the save you replaced.
 - A card also carries pinmon's evolved form, so a nickname can show it. Files

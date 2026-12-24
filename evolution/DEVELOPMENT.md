@@ -158,9 +158,9 @@ A separate site where a GitHub username is enough to see an egg, get a README ca
 
 1. [x] 15.1 Draw bodies from the GitHub ID and account creation date.
 2. [x] 15.2 Move the body rules, 3D bodies and pictures to `pinmon-core`, shared by both projects.
-3. [ ] 15.3 Build the Incubator page and README card.
-4. [ ] 15.4 Cache, visitor limits, a queue and a way to hide a card.
-5. [ ] 15.5 Load an egg file in Pingit.
+3. [x] 15.3 Build the Incubator page and README card.
+4. [x] 15.4 Cache, visitor limits, a queue and a way to hide a card.
+5. [x] 15.5 Load an egg file in Pingit.
 6. [ ] 15.6 Check both projects draw the same pinmon, then launch.
 
 ## Ideas for more games
