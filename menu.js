@@ -162,6 +162,7 @@ const groups = {
   pinmon: [
     ["Evolution", "Star", () => syncLabel, () => openJournal()],
     ["Sparks", "Spark", () => sparkSummary(), () => openSparks()],
+    ["Skills", "Star", () => skillSummary(), () => openSkills()],
     [
       "Pet status",
       "Heart",
@@ -250,7 +251,7 @@ function render() {
 }
 function updatePet(value) {
   pet = value;
-  if (pet) update(pet, Date.now());
+  if (pet) update(pet, Date.now(), undefined, undefined, learnedCare());
   render();
 }
 function move(x, y) {
@@ -277,6 +278,7 @@ addEventListener("keydown", (e) => {
     publication.open ||
     removal.open ||
     badges.open ||
+    skillTree.open ||
     gallery.open ||
     memory.open ||
     hatchery.open ||
@@ -332,6 +334,7 @@ setInterval(() => {
   else if (gallery.open) galleryInput(x, y, press.a, press.b);
   else if (hatchery.open) hatchInput(x, y, press.a, press.b);
   else if (memory.open) memoryInput(x, y, press.a, press.b);
+  else if (skillTree.open) skillInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);
   else if (world.open) worldInput(x, y, press.a, press.b);
   else if (journal.open) journalInput(x, y, press.a, press.b);

@@ -286,15 +286,33 @@ try {
     await press(A);
     await frame.locator("#message").filter({ hasText: "Yum!" }).waitFor();
     assert.ok((await page.evaluate(() => window.__rumbles)) >= 2);
-    // Two points buy Picnic. Focus must survive the redrawn skill tree.
-    const inTree = () =>
-      inGame(() => !!document.activeElement.closest("#tree"));
-    for (const step of [RIGHT, RIGHT, RIGHT, UP, UP])
-      if (!(await inTree())) await press(step);
-    assert.equal(await inTree(), true);
+    await goHome();
+
+    // Learn Picnic in the skill tree, and Tamagotchi knows it.
+    await press(LEFT);
+    await press(DOWN);
+    await press(DOWN);
+    assert.equal(await item(), "Skills");
     await press(A);
-    await frame.locator("#message").filter({ hasText: "unlocked" }).waitFor();
-    assert.equal(await focused(), "feed");
+    const picnic = page.locator('#perks [data-skill="picnic"]');
+    await picnic.waitFor();
+    assert.equal(await picnic.getAttribute("aria-pressed"), "false");
+    await press(A);
+    await page.locator('#perks [aria-pressed="true"]').waitFor();
+    // The redrawn tree keeps the place, and the stick reaches every button.
+    const chosen = () =>
+      page.evaluate(() => document.activeElement.dataset.skill);
+    assert.equal(await chosen(), "picnic");
+    await press(DOWN);
+    assert.equal(await chosen(), "zoomies");
+    await press(B);
+    assert.equal(await page.evaluate(() => skillTree.open), false);
+    await press(RIGHT);
+    await press(A);
+    await frame
+      .locator("#tree .known", { hasText: "Picnic" })
+      .waitFor({ timeout: 5000 });
+    assert.equal(await frame.locator("#tree button:enabled").count(), 0);
     await goHome();
 
     // Walk the atlas planet with the stick and talk to Maxi. Walking reads
@@ -500,6 +518,69 @@ try {
       await riser.screenshot({ path: process.env.SHOTS + "/rank-list.png" });
     await riser.context().close();
 
+    // Points come from levels and goals, and can be moved for free.
+    seed(3, 600, 15);
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
+    const planner = await open(3);
+    await planner.waitForFunction(() => snapshot?.skills);
+    const skill = (id) => planner.locator(`#perks [data-skill="${id}"]`);
+    const status = planner.locator("#skill-status");
+    await planner.evaluate(() => openSkills());
+    await status.filter({ hasText: "3 of 3 points left" }).waitFor();
+    await skill("slow-burn").click();
+    await status.filter({ hasText: "1 of 3" }).waitFor();
+    assert.equal(await skill("catnap").getAttribute("aria-disabled"), "true");
+    await skill("catnap").click({ force: true });
+    await skill("picnic").click();
+    await status.filter({ hasText: "0 of 3" }).waitFor();
+    if (process.env.SHOTS)
+      await planner.screenshot({ path: process.env.SHOTS + "/skills.png" });
+    // A lost answer changes nothing on the screen.
+    await planner.route("**/api/skills?**", (route) => route.abort());
+    await skill("slow-burn").click();
+    await status.filter({ hasText: "did not work" }).waitFor();
+    await planner.unroute("**/api/skills?**");
+    await skill("slow-burn").click();
+    await status.filter({ hasText: "2 of 3" }).waitFor();
+    await skill("catnap").click();
+    await status.filter({ hasText: "0 of 3" }).waitFor();
+    assert.equal(
+      db.prepare("SELECT learned FROM skills WHERE profile='github:3'").get()
+        .learned,
+      '["picnic","catnap"]',
+    );
+    // A pet from before keeps what it learned, and pays nothing for it.
+    await planner.evaluate(async () => {
+      await withPets("readwrite", (pets) => {
+        pets.put(
+          { ...hatch(Date.now()), full: 90, skills: [1, 2] },
+          account.saveKey,
+        );
+      });
+      location.hash = "tamagotchi";
+    });
+    const home = planner.frameLocator("iframe");
+    await home.locator("#tree .known").nth(3).waitFor();
+    if (process.env.SHOTS)
+      await planner.screenshot({ path: process.env.SHOTS + "/skills-pet.png" });
+    // The hours away count with the skills, also right after a reload.
+    await planner.evaluate(async () => {
+      await withPets("readwrite", (pets) => {
+        pets.put(
+          { ...hatch(Date.now() - 36e5), energy: 0, skills: [] },
+          account.saveKey,
+        );
+      });
+    });
+    await planner.reload();
+    await home.locator("#tree .known").nth(1).waitFor();
+    const energy = await home
+      .locator("#stats progress")
+      .last()
+      .evaluate((bar) => bar.value);
+    assert.ok(energy >= 40 && energy < 41, String(energy));
+    await planner.context().close();
+
     // A nickname has the free ones, and keeps its level in this browser.
     db.exec("INSERT INTO profiles VALUES('nickname:sam','sam')");
     db.prepare(
@@ -517,6 +598,17 @@ try {
     await guest.reload();
     await own.locator("#level").filter({ hasText: "LV 6" }).waitFor();
     assert.equal(await own.locator("#spark").isDisabled(), true);
+    // Level 6 gives one point, kept in this browser too.
+    await guest.evaluate(() => (location.hash = ""));
+    await guest.evaluate(() => openSkills());
+    await guest.locator('#perks [data-skill="zoomies"]').click();
+    await guest.reload();
+    await guest.waitForFunction(() => snapshot);
+    await guest.evaluate(() => openSkills());
+    await guest
+      .locator('#perks [data-skill="zoomies"][aria-pressed="true"]')
+      .waitFor();
+    assert.match(await guest.locator("#skill-goals").innerText(), /3 of 50/);
     // Alone, the game still has its pantry and no Sparks.
     await guest.goto(origin + "/pingo-tamagotchi/index.html");
     await guest.locator("#level").filter({ hasText: "LV 1" }).waitFor();
@@ -741,7 +833,7 @@ try {
     assert.deepEqual(stored(), [43, 120]);
     assert.equal(await sync(first), "on");
     assert.deepEqual(await local(first), [43, 120]);
-    await game.locator("#points").filter({ hasText: "1 pts" }).waitFor();
+    await game.locator("#food").filter({ hasText: "4 snacks" }).waitFor();
     for (const page of [first, second]) {
       await page.evaluate(() => (location.hash = ""));
       await page.waitForSelector("iframe", { state: "detached" });
@@ -1029,8 +1121,8 @@ try {
     const pet = p.frameLocator("iframe");
     await pet.locator("#copy").click();
     await pet.locator("#pet image").waitFor();
-    await game().waitForFunction(() =>
-      document.querySelector("#points").textContent.startsWith("Care 9 "),
+    await game().waitForFunction(
+      () => document.querySelector("#points").textContent === "Care 9",
     );
     const art = await pet.locator("#pet image").getAttribute("href");
     assert.equal(
@@ -1055,10 +1147,7 @@ try {
     assert.deepEqual(original, copy);
     assert.equal(count, 2);
     await pet.locator("#play").click();
-    await pet
-      .locator("#message")
-      .filter({ hasText: "+1 skill point" })
-      .waitFor();
+    await pet.locator("#message").filter({ hasText: "+1 care" }).waitFor();
     await pet.locator("#feed").click();
     await pet.locator("#message").filter({ hasText: "Yum!" }).waitFor();
     assert.equal((await saves())[1].xp, original.xp + 2);
@@ -1196,8 +1285,8 @@ try {
     await p.keyboard.press("Escape");
     await go("tamagotchi");
     await pet.locator("#pet image").waitFor();
-    await game().waitForFunction(() =>
-      document.querySelector("#points").textContent.startsWith("Care 9 "),
+    await game().waitForFunction(
+      () => document.querySelector("#points").textContent === "Care 9",
     );
     assert.equal(await pet.locator("#legacy").isVisible(), false);
     await game().evaluate(
@@ -1212,8 +1301,8 @@ try {
     await p.waitForSelector("iframe", { state: "detached" });
     await go("tamagotchi");
     await pet.locator("#fresh").click();
-    await game().waitForFunction(() =>
-      document.querySelector("#points").textContent.startsWith("Care 1 "),
+    await game().waitForFunction(
+      () => document.querySelector("#points").textContent === "Care 1",
     );
     const after = await saves();
     assert.deepEqual(after[0], original);

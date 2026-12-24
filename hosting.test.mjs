@@ -19,6 +19,7 @@ import {
   retainNickname,
   saveSnapshot,
   spendSpark,
+  chooseSkills,
 } from "./storage.mjs";
 
 const day = 86400000;
@@ -82,6 +83,7 @@ function populate(db, id, login) {
   languageCache(db, id).set(1, 1, { Go: 1 });
   onlineSaves(db).put(id, "", { best: 1 });
   if (id.startsWith("github:")) spendSpark(db, id, "skyrunner", "receipt");
+  if (id.startsWith("github:")) chooseSkills(db, id, []);
   if (id.startsWith("github:"))
     db.prepare("INSERT INTO sharing VALUES(?,?,1,1)").run(
       id,

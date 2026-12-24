@@ -20,6 +20,8 @@ pinmon-core/**
 !card.js
 !sparks.js
 !energy.js
+!skills.js
+!talents.js
 !memory.js
 !online.js
 !sharing.mjs

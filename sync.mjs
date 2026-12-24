@@ -4,6 +4,7 @@ import {
   languageCache,
   migrate,
   readOrigin,
+  readSkills,
   readSparks,
   saveSnapshot,
 } from "./storage.mjs";
@@ -90,6 +91,7 @@ export function createSync(db, client, now = Date.now) {
         polyglot: unlocks.some(({ reward }) => reward === "languages-10"),
       },
       sparks: verified ? readSparks(db, profile, now()) : null,
+      skills: verified ? readSkills(db, profile, now()) : null,
       earned: stored ? { total: stored.best_half_xp / 2 } : null,
       comparison: verified ? (data?.comparison ?? null) : null,
       languages: languages.map(({ name, bytes, share }) => ({

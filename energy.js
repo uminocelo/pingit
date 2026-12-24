@@ -86,7 +86,7 @@ function showSparks() {
 const receipts = {};
 async function useSpark(game) {
   const owner = account,
-    rank = currentRank();
+    before = sparkView();
   let result;
   if (!owner.verified) {
     const state = readLocalSparks();
@@ -96,6 +96,8 @@ async function useSpark(game) {
       return null;
     }
     localStorage.setItem(localSparks(), JSON.stringify(next));
+    if (game === "tamagotchi")
+      writeLocalSkills({ fed: readLocalSkills().fed + 1 });
     result = guestView(next);
     result.gained = result.level - guestView(state).level;
   } else {
@@ -118,7 +120,10 @@ async function useSpark(game) {
       snapshot.sparks = result ?? { ...snapshot.sparks, balance: 0, free: 0 };
   }
   showSparks();
-  // A new rank can change the body, its elements and the history.
-  if (result?.rank > rank) loadSync();
+  // Brings the new skill point. Every rank starts at a level with one, and a
+  // new rank can change the body, its elements and the history.
+  const { levelPoints } = pingitSkills;
+  if (result && levelPoints(result.level) > levelPoints(before?.level ?? 0))
+    loadSync();
   return result;
 }

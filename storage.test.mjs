@@ -380,7 +380,7 @@ test("ranks replace stages, keep their dates and add to Sparks already spent", (
   t.after(() => db.close());
   migrate(db);
   // The database as version 14 had it.
-  db.exec(`DROP TABLE rank_history;
+  db.exec(`DROP TABLE rank_history; DROP TABLE skills;
  ALTER TABLE pinmons ADD COLUMN stage TEXT NOT NULL DEFAULT '';
  CREATE TABLE stage_history(profile TEXT NOT NULL REFERENCES pinmons(profile),stage TEXT NOT NULL,
  earned_at INTEGER NOT NULL,half_xp INTEGER NOT NULL,revealed_at INTEGER,PRIMARY KEY(profile,stage)) STRICT;

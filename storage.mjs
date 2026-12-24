@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
+import { routes } from "./evolution/atlas.mjs";
 import { pinmonGenes } from "./pinmon-core/index.mjs";
 import sparks from "./sparks.js";
+import skills from "./skills.js";
 
 function transaction(db, write) {
   db.exec("BEGIN IMMEDIATE");
@@ -197,6 +199,36 @@ export function spendSpark(db, profile, game, receipt, now = Date.now()) {
     };
   });
   return result;
+}
+
+export function readSkills(db, profile, now = Date.now()) {
+  const count = (query) => db.prepare(query).get(profile).n;
+  const row = db
+    .prepare("SELECT learned FROM skills WHERE profile=?")
+    .get(profile);
+  return skills.view(
+    readSparks(db, profile, now).level,
+    {
+      postcards: count(
+        `SELECT count(*) AS n FROM unlocks WHERE profile=? AND reward IN (${routes.map(([id]) => `'${id}'`)})`,
+      ),
+      keeper: count(
+        "SELECT count(*) AS n FROM spark_spends WHERE profile=? AND game='tamagotchi'",
+      ),
+    },
+    row ? JSON.parse(row.learned) : [],
+  );
+}
+// Replaces every choice at once, so skills can be swapped for free. Returns
+// null when a skill is unknown or the points do not reach.
+export function chooseSkills(db, profile, learned, now = Date.now()) {
+  if (!skills.allowed(learned, readSkills(db, profile, now).points))
+    return null;
+  db.prepare("INSERT OR REPLACE INTO skills VALUES(?,?)").run(
+    profile,
+    JSON.stringify(learned),
+  );
+  return readSkills(db, profile, now);
 }
 
 // A nickname session lasts 30 days. Keep its data 30 more after that.
@@ -403,6 +435,12 @@ const migrations = [
     }
     db.exec("DROP TABLE stage_history; ALTER TABLE pinmons DROP COLUMN stage;");
   },
+  // What a player chose in the skill tree.
+  (db) =>
+    db.exec(`CREATE TABLE skills(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      learned TEXT NOT NULL CHECK(json_valid(learned))
+    ) STRICT;`),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -514,6 +552,7 @@ function erase(db, profile) {
     "saves",
     "sparks",
     "spark_spends",
+    "skills",
   ])
     db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
   db.prepare("DELETE FROM profiles WHERE id=?").run(profile);

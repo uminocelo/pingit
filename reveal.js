@@ -40,6 +40,7 @@ function canReveal() {
     !publication.open &&
     !removal.open &&
     !badges.open &&
+    !skillTree.open &&
     !gallery.open &&
     !memory.open &&
     !document.hidden &&
