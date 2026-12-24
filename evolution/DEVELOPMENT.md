@@ -148,7 +148,7 @@ The `origins` table keeps the first login, seed and elements of each GitHub play
 
 1. [x] 14.1 Draw genes from a seed and build every body, with walking for each kind.
 2. [ ] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.
-3. [ ] 14.3 Players who already have a pinmon keep it and may hatch a new one, once. Decide how menus, games and Memory Cards show new bodies.
+3. [ ] 14.3 Players who already have a pinmon keep it and may hatch a new one, once. Menus, both games, the planet, Memory Cards and public cards can already draw new bodies, once the server marks the origin as `hatched` and `card.js` keeps that mark. Still to do: the hatching itself.
 4. [ ] 14.4 Save the seed and first login with the profile (done), and switch players to recipe 2.
 5. [ ] 14.5 Elements that grow. The rule and the look are ready in the generator. The list is saved at each sync, and each language is dated by the last push of its repositories. Still to do: design mechanics that give different skills, not stronger ones.
 

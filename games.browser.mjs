@@ -746,6 +746,56 @@ try {
       art,
       11,
     ]);
+    // A hatched pinmon reaches the header, both games and the planet. Players
+    // cannot hatch one yet, so the answer of the server is changed here.
+    const hatched = await open(1, "", {}, () => {
+      const real = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await real(...args);
+        if (args[0] !== "/api/pinmon") return response;
+        const data = await response.json();
+        data.origin = {
+          ...{ id: 1, firstLogin: 1767225600000, seed: "s2" },
+          ...{ elements: ["water"], polyglot: false, hatched: true },
+        };
+        return Response.json(data);
+      };
+    });
+    await hatched.waitForFunction(() => snapshot?.origin?.hatched);
+    const drawn = await hatched.evaluate(() => poseArt(currentStage));
+    assert.match(drawn, /viewBox="0 0 96 96"/);
+    assert.equal(
+      await hatched.evaluate(() => avatar.querySelector("svg").children.length),
+      drawn.split("<path").length - 1,
+    );
+    for (const name of ["tamagotchi", "skyrunner"]) {
+      await hatched.evaluate((name) => (location.hash = name), name);
+      const image = await (name === "skyrunner"
+        ? hatched
+            .waitForFunction(() =>
+              document
+                .querySelector("iframe")
+                ?.contentWindow.eval(
+                  "typeof costume === 'object' && costume.image.naturalWidth && costume.image.src",
+                ),
+            )
+            .then((value) => value.jsonValue())
+        : hatched
+            .frameLocator("iframe")
+            .locator("#pet image")
+            .getAttribute("href"));
+      assert.equal(
+        decodeURIComponent(image.slice(image.indexOf(",") + 1)).replace(
+          'width="48" height="48" ',
+          "",
+        ),
+        drawn,
+      );
+    }
+    await hatched.evaluate(() => (location.hash = ""));
+    await hatched.evaluate(() => openWorld());
+    await hatched.waitForFunction(() => planetOpen());
+    await hatched.context().close();
     async function runRoute(page) {
       const frame = page.frameLocator("iframe");
       await frame.locator("#route").waitFor();

@@ -209,6 +209,12 @@ sync. Version 1 carries the stage, a 48×48 SVG data URL and a foot anchor
 in sprite pixels. Credentials and raw GitHub data stay out of the descriptor.
 Opening either game directly uses the original sprite and standalone storage.
 
+`pinmon-picture.js` draws the same poses for a generated pinmon. It renders the
+3D body in software on a 96×96 grid, which fits both games at their real pixel
+size, so it needs no WebGL and also runs in the server for public cards.
+`pinmonPicture.of` chooses between both renderers. It uses the new one only
+when `origin.hatched` is set, which the server does not send yet.
+
 For browser checks, install the version of Playwright pinned in
 `.github/workflows/validate.yml` (`npm install --no-save --no-package-lock
 playwright@1.65.1`, then `npx playwright install --only-shell chromium`).

@@ -148,11 +148,7 @@ function memoryTile(title, card, mine = false) {
   tile.querySelector("div").innerHTML = !card.pet
     ? ""
     : card.look
-      ? pinmonArt.svg(
-          forms.indexOf(card.look.stage),
-          card.look.genetics,
-          card.look.traits,
-        )
+      ? pinmonPicture.of(forms.indexOf(card.look.stage), card.look)
       : mine
         ? poseArt(currentStage)
         : pinmonArt.svg(0);

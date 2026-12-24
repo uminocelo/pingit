@@ -1,6 +1,17 @@
 import { randomBytes, createHash } from "node:crypto";
-import art from "./sprite.js";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { stages } from "./evolution/progression.mjs";
+
+// The hub's own drawing scripts, so a public card shows the same picture.
+const scripts =
+  "sprite.js planet.js pinmon-3d.js pinmon-genes.js pinmon-creature.js pinmon-picture.js"
+    .split(" ")
+    .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"));
+const pinmonPicture = vm.runInThisContext(
+  `(() => { ${scripts.join("\n")}\nreturn pinmonPicture; })()`,
+  { filename: "pinmon-picture" },
+);
 
 // Only this projection can reach either public renderer. The sprite is
 // generated from fixed pixel shapes and palette values, never profile markup.
@@ -11,7 +22,7 @@ function display(pinmon, login, settings) {
   );
   return {
     stage: stages[index][0],
-    sprite: art.svg(index, pinmon.genetics, pinmon.traits),
+    sprite: pinmonPicture.of(index, pinmon),
     handle:
       settings.handle && /^[a-z0-9-]{1,39}$/i.test(login) ? "@" + login : "",
     xp:

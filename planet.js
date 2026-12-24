@@ -473,11 +473,17 @@ function planetPainter(canvas) {
   }
   return { gl, uniform, mesh, draw };
 }
-function meshPinmon({ mesh }, stage, genetics) {
-  const parts = pinmonBody.build(stage, genetics);
+// A first pinmon is built from its genetics, and a generated one from its
+// body genes and elements.
+function meshPinmon({ mesh }, stage, genetics, body, elements) {
+  const parts = body
+    ? pinmonCreature.build(stage, body, elements)
+    : pinmonBody.build(stage, genetics);
   return {
     parts,
     height: pinmonBody.height(stage),
+    pose: (...args) =>
+      body ? pinmonCreature.pose(body, ...args) : pinmonBody.pose(...args),
     meshes: parts.map(({ solid, flat }) => ({
       solid: mesh(solid),
       flat: mesh(flat),
@@ -686,7 +692,7 @@ function createPlanet(canvas, onFrame) {
         painter,
         pinmon,
         place(player.at, player.face, 0.01, pinmon.height),
-        pinmonBody.pose(time, player.moving, calm),
+        pinmon.pose(time, player.moving, calm),
       );
     const body = place(maxi.at, maxi.face, hover, 1.12);
     draw(maxiBody, body, 0.04);
@@ -715,10 +721,10 @@ function createPlanet(canvas, onFrame) {
       frame = requestAnimationFrame(tick);
     },
     stop: () => cancelAnimationFrame(frame),
-    dress(stage, genetics) {
+    dress(...look) {
       for (const { solid, flat } of pinmon?.meshes ?? [])
         for (const { buffer } of [solid, flat]) gl.deleteBuffer(buffer);
-      pinmon = meshPinmon(painter, stage, genetics);
+      pinmon = meshPinmon(painter, ...look);
     },
     // Maxi flies ahead and waits across the road from the stop.
     lead(index, done) {

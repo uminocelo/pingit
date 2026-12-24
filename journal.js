@@ -177,7 +177,12 @@ function renderJournal(status) {
   const { carried } = snapshot;
   const progress = earned ?? carried ?? preview;
   const index = Math.max(0, forms.indexOf(progress?.stage));
-  const key = JSON.stringify([index, snapshot.genetics, snapshot.traits]);
+  const key = JSON.stringify([
+    index,
+    snapshot.genetics,
+    snapshot.traits,
+    snapshot.origin,
+  ]);
   if (portraitKey !== key) {
     stopPortrait?.();
     portraitKey = key;

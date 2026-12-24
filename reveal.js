@@ -4,12 +4,11 @@ const evolution = q("#evolution");
 const forms = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
 const avatar = q("#avatar");
 const still = () => reduced.matches || home.classList.contains("static");
-const poseArt = (stage, pose = "idle") =>
-  pinmonArt.svg(stage, snapshot?.genetics, snapshot?.traits, pose);
+const poseArt = (stage, pose) => pinmonPicture.of(stage, snapshot, pose);
 let currentStage = 0,
   headerKey = "";
 function updateAvatar(stage) {
-  const key = JSON.stringify([stage, snapshot?.genetics]);
+  const key = JSON.stringify([stage, snapshot?.genetics, snapshot?.origin]);
   if (key === headerKey) return;
   headerKey = key;
   currentStage = stage;
