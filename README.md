@@ -54,7 +54,7 @@ with access to this browser profile. Use separate browser profiles for privacy.
 
 **Profile → Delete account** removes a verified player's server data, ends
 every session and disables public links. Browser saves go only if selected.
-To run Pingit on a public address, follow the [hosting guide](HOSTING.md).
+To play with friends from your computer, or run Pingit on a public address, follow the [hosting guide](HOSTING.md).
 
 Run `node --test resume.test.mjs` for interrupted and incremental syncs,
 `node --test hosting.test.mjs` for limits, retention and deletion tests,

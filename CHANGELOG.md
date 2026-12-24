@@ -7,6 +7,8 @@
 - A card also carries pinmon's evolved form, so a nickname can show it. Files
   are encrypted by the server and do not open if edited. Pingits that share a
   `CARD_KEY` accept each other's cards.
+- Play with friends from your own computer. `scripts/host-friends.sh` shares
+  Pingit through an ngrok link until you stop it.
 - The database moves to schema 9. Back it up before upgrading, since older
   versions cannot open it.
 
