@@ -113,7 +113,7 @@ The classification in evolution/linguist.json contains names with type
 `programming` from [Linguist at the pinned revision](https://github.com/github-linguist/linguist/blob/ebda35ed17a8c60935e25f0a9845507b1417e479/lib/linguist/languages.yml)
 and the upstream license. Names without atlas metadata still count toward XP.
 
-Run `node --test *.test.mjs sprite.test.cjs evolution/progression.test.mjs`
+Run `node --test *.test.mjs evolution/progression.test.mjs`
 for offline coverage.
 
 ## Evolution storage
@@ -435,9 +435,8 @@ to Maxi and pick a stop to be guided there.
 browser cannot draw 3D. Reduced motion skips walking and hopping animations
 when Maxi guides you. `planet.js` draws everything with WebGL and no library.
 
-`pinmon-core/body.js` gives pinmon a jointed 3D body with the same stages, colors and
-genes as the pixel art in `sprite.js`. Change both files when you add a gene or a
-stage. The paws, tail and markings on the back exist only in 3D.
+The planet and the pictures use the same 3D robot from `pinmon-core/robot.js`, so a
+change there shows in both.
 
 The regions overlap. Functional, Systems, Concurrent and Object-oriented match
 the catalog’s type and paradigm tags. Historical includes known creation dates

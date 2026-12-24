@@ -831,6 +831,19 @@ try {
     await p.waitForTimeout(200);
     assert.equal(await p.evaluate(() => evolution.open), false);
 
+    // New ranks wait while the account date is still unknown.
+    seed(5, 600);
+    db.exec("UPDATE origins SET created=NULL,met=0 WHERE profile='github:5'");
+    p = await open(5);
+    await p.waitForFunction(() => snapshot && inCapsule());
+    await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => evolution.open), false);
+    db.exec(
+      "UPDATE origins SET created=1300000000000 WHERE profile='github:5'",
+    );
+    await p.reload();
+    await done(p).waitFor({ timeout: 12000 });
+
     // A nickname has the starter robot and may pick a role.
     db.exec("INSERT INTO profiles VALUES('nickname:ana','ana')");
     db.prepare("INSERT INTO sessions(hash,profile,expires) VALUES(?,?,?)").run(

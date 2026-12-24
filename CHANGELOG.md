@@ -28,7 +28,7 @@
   are Top, Jungle, Mid, ADC/APC and Support. Learn element and class skills and
   take four of them to Pingit Arena, a game that is on its way.
 - A new GitHub player gets a capsule. It opens after the first sync, with a robot
-  that nobody else has. Nicknames share a starter robot.
+  of your own. Nicknames share a starter robot.
 - Skills for a match show on your robot's head, arms and legs. Choose which goes where.
 - Move your pet and best score to another browser with a Memory Card file,
   under **Settings**. You can switch back to the save you replaced.

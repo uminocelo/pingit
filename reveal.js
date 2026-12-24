@@ -53,9 +53,8 @@ function canReveal() {
   );
 }
 function checkReveal() {
-  // A capsule waits for the first sync.
-  if (!account?.verified || !snapshot?.history?.length) return;
-  if (!snapshot.earned && inCapsule()) return;
+  // Nothing is shown before the robot is known.
+  if (!account?.verified || !snapshot?.history?.length || inCapsule()) return;
   if (
     acknowledged === snapshot.history.at(-1).rank ||
     !snapshot.history.some((row) => row.revealedAt === null)
