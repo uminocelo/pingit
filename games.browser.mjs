@@ -297,6 +297,12 @@ try {
     const picnic = page.locator('#perks [data-skill="picnic"]');
     await picnic.waitFor();
     assert.equal(await picnic.getAttribute("aria-pressed"), "false");
+    for (let i = 0; i < 9; i++)
+      if (
+        (await page.evaluate(() => document.activeElement.dataset.skill)) !==
+        "picnic"
+      )
+        await press(DOWN);
     await press(A);
     await page.locator('#perks [aria-pressed="true"]').waitFor();
     // The redrawn tree keeps the place, and the stick reaches every button.
@@ -544,6 +550,10 @@ try {
     await status.filter({ hasText: "2 of 3" }).waitFor();
     await skill("catnap").click();
     await status.filter({ hasText: "0 of 3" }).waitFor();
+    assert.match(
+      await planner.locator("#perks").innerText(),
+      /Pick a class at Silver/,
+    );
     assert.equal(
       db.prepare("SELECT learned FROM skills WHERE profile='github:3'").get()
         .learned,
@@ -581,6 +591,66 @@ try {
     assert.ok(energy >= 40 && energy < 41, String(energy));
     await planner.context().close();
 
+    // At Silver, a player picks a class, a role and skills for a match.
+    seed(4, 600, 200);
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
+    const hero = await open(4);
+    await hero.waitForFunction(() => snapshot?.classes?.length === 3);
+    assert.equal(await hero.evaluate(() => skillSummary()), "Pick your class");
+    await hero.evaluate(() => openSkills());
+    const pick = (key) => hero.locator(`#perks [data-skill="${key}"]`);
+    const offers = hero.locator('#perks [data-skill^="class-"]');
+    assert.equal(await offers.count(), 3);
+    const [first, second] = await hero.evaluate(() => snapshot.classes);
+    const points = hero.locator("#skill-status");
+    const heroSkills = await hero.evaluate(
+      (id) => pingitSkills.classSkills(id).map((skill) => skill[0]),
+      first,
+    );
+    await pick("class-" + first).click();
+    await pick(heroSkills[0]).click();
+    await points.filter({ hasText: "32 of 40" }).waitFor();
+    await pick("role-support").click();
+    await hero
+      .locator('[data-skill="role-support"][aria-pressed="true"]')
+      .waitFor();
+    // The match skill took a free place by itself.
+    await pick("match-" + heroSkills[0]).click();
+    await hero.getByText("For a match · 0 of 4").waitFor();
+    const element = await hero.evaluate(() => {
+      const [known] = snapshot.origin.elements;
+      return pingitSkills.elements[known][0];
+    });
+    await pick(element).click();
+    await hero.getByText("For a match · 1 of 4").waitFor();
+    if (process.env.SHOTS) {
+      await hero.setViewportSize({ width: 1280, height: 1800 });
+      await hero.screenshot({ path: process.env.SHOTS + "/build.png" });
+      await hero.setViewportSize({ width: 390, height: 844 });
+      await hero.screenshot({ path: process.env.SHOTS + "/build-phone.png" });
+      await hero.setViewportSize({ width: 1280, height: 720 });
+    }
+    // Arrows walk through the whole screen and back up.
+    const at = () =>
+      hero.evaluate(() => document.activeElement.dataset.skill ?? "back");
+    for (let i = 0; i < 20; i++) await hero.keyboard.press("ArrowDown");
+    assert.match(await at(), /^match-/);
+    for (let i = 0; i < 20; i++) await hero.keyboard.press("ArrowUp");
+    assert.equal(await at(), "back");
+    // Another class gives the points back, and the rest stays.
+    await pick("class-" + second).click();
+    await points.filter({ hasText: "35 of 40" }).waitFor();
+    await hero.reload();
+    await hero.waitForFunction(() => snapshot?.skills);
+    assert.deepEqual(
+      await hero.evaluate(() => {
+        const { class: name, role, learned, equipped } = skillView();
+        return [name, role, learned, equipped];
+      }),
+      [second, "support", [element], [element]],
+    );
+    await hero.context().close();
+
     // A nickname has the free ones, and keeps its level in this browser.
     db.exec("INSERT INTO profiles VALUES('nickname:sam','sam')");
     db.prepare(
@@ -602,12 +672,14 @@ try {
     await guest.evaluate(() => (location.hash = ""));
     await guest.evaluate(() => openSkills());
     await guest.locator('#perks [data-skill="zoomies"]').click();
+    await guest.locator('#perks [data-skill="role-mid"]').click();
     await guest.reload();
     await guest.waitForFunction(() => snapshot);
     await guest.evaluate(() => openSkills());
     await guest
       .locator('#perks [data-skill="zoomies"][aria-pressed="true"]')
       .waitFor();
+    assert.equal(await guest.evaluate(() => skillView().role), "mid");
     assert.match(await guest.locator("#skill-goals").innerText(), /3 of 50/);
     // Alone, the game still has its pantry and no Sparks.
     await guest.goto(origin + "/pingo-tamagotchi/index.html");

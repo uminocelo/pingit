@@ -173,7 +173,7 @@ Ranks start at level 30 (Iron), 55 (Silver), 70 (Gold), 110 (Platinum), 200 (Dia
 2. [x] 16.2 Spend Sparks in the Tamagotchi and Skyrunner, and show them in the menu. Nicknames use only the free ones, saved in their browser.
 3. [x] 16.3 Ranks replace stages everywhere. The database upgrade places current players.
 4. [x] 16.4 One skill tree for all games. A point every 5 levels until 350, plus goals. It starts with the care branch.
-5. [ ] 16.5 Twelve classes, offered from GitHub habits and picked at Silver, and five roles chosen freely. They and the elements become branches of the tree, with four skills in a match.
+5. [x] 16.5 Twelve classes, offered from GitHub habits and picked at Silver, and five roles chosen freely. They and the elements become branches of the tree, with four skills in a match.
 6. [ ] 16.6 Pingit Arena, then regions that grow with the languages players use.
 
 ## Ideas for more games

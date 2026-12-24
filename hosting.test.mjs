@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { clientAddress, createLimiter, proxyHops } from "./limits.mjs";
 import { createSync } from "./sync.mjs";
+import skills from "./skills.js";
 import { evaluate, publicDataClient } from "./public-data.mjs";
 import {
   deleteProfile,
@@ -83,7 +84,7 @@ function populate(db, id, login) {
   languageCache(db, id).set(1, 1, { Go: 1 });
   onlineSaves(db).put(id, "", { best: 1 });
   if (id.startsWith("github:")) spendSpark(db, id, "skyrunner", "receipt");
-  if (id.startsWith("github:")) chooseSkills(db, id, []);
+  if (id.startsWith("github:")) chooseSkills(db, id, skills.empty);
   if (id.startsWith("github:"))
     db.prepare("INSERT INTO sharing VALUES(?,?,1,1)").run(
       id,

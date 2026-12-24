@@ -201,14 +201,12 @@ export function spendSpark(db, profile, game, receipt, now = Date.now()) {
   return result;
 }
 
-export function readSkills(db, profile, now = Date.now()) {
+function skillLimits(db, profile, now) {
   const count = (query) => db.prepare(query).get(profile).n;
-  const row = db
-    .prepare("SELECT learned FROM skills WHERE profile=?")
-    .get(profile);
-  return skills.view(
-    readSparks(db, profile, now).level,
-    {
+  return {
+    level: readSparks(db, profile, now).level,
+    elements: readOrigin(db, profile)?.elements ?? [],
+    counts: {
       postcards: count(
         `SELECT count(*) AS n FROM unlocks WHERE profile=? AND reward IN (${routes.map(([id]) => `'${id}'`)})`,
       ),
@@ -216,17 +214,45 @@ export function readSkills(db, profile, now = Date.now()) {
         "SELECT count(*) AS n FROM spark_spends WHERE profile=? AND game='tamagotchi'",
       ),
     },
-    row ? JSON.parse(row.learned) : [],
-  );
+  };
 }
-// Replaces every choice at once, so skills can be swapped for free. Returns
-// null when a skill is unknown or the points do not reach.
-export function chooseSkills(db, profile, learned, now = Date.now()) {
-  if (!skills.allowed(learned, readSkills(db, profile, now).points))
+export function readSkills(db, profile, now = Date.now()) {
+  const row = db
+    .prepare("SELECT learned,equipped,class,role FROM skills WHERE profile=?")
+    .get(profile);
+  const saved = row
+    ? {
+        ...row,
+        learned: JSON.parse(row.learned),
+        equipped: JSON.parse(row.equipped),
+      }
+    : skills.empty;
+  return skills.view(skillLimits(db, profile, now), saved);
+}
+// Replaces every choice at once, so skills can be swapped for free. A new class
+// must be one that is offered. Returns null when the build is not allowed.
+export function chooseSkills(
+  db,
+  profile,
+  build,
+  offered = [],
+  now = Date.now(),
+) {
+  const limits = skillLimits(db, profile, now);
+  const { points, class: current } = readSkills(db, profile, now);
+  if (
+    !skills.allowed(build, { ...limits, points }) ||
+    ![null, current, ...offered].includes(build.class)
+  )
     return null;
-  db.prepare("INSERT OR REPLACE INTO skills VALUES(?,?)").run(
+  db.prepare(
+    "INSERT OR REPLACE INTO skills(profile,learned,equipped,class,role) VALUES(?,?,?,?,?)",
+  ).run(
     profile,
-    JSON.stringify(learned),
+    JSON.stringify(build.learned),
+    JSON.stringify(build.equipped),
+    build.class,
+    build.role,
   );
   return readSkills(db, profile, now);
 }
@@ -441,6 +467,11 @@ const migrations = [
       profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
       learned TEXT NOT NULL CHECK(json_valid(learned))
     ) STRICT;`),
+  // The skills taken into a match, the class and the role.
+  (db) =>
+    db.exec(`ALTER TABLE skills ADD COLUMN equipped TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(equipped));
+ ALTER TABLE skills ADD COLUMN class TEXT;
+ ALTER TABLE skills ADD COLUMN role TEXT;`),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {

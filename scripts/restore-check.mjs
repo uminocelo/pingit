@@ -51,7 +51,12 @@ const second = {
 };
 saveSnapshot(source, profile, second, Date.now());
 spendSpark(source, profile, "skyrunner", "restore-check-receipt");
-chooseSkills(source, profile, []);
+chooseSkills(source, profile, {
+  learned: [],
+  equipped: [],
+  class: null,
+  role: "mid",
+});
 source
   .prepare("INSERT INTO sharing(profile,slug,handle,xp) VALUES(?,?,0,0)")
   .run(profile, "a".repeat(24));

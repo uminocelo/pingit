@@ -115,6 +115,9 @@ function renderReport() {
     for (const { name, share } of languages)
       reportLine(name, percent(share), share);
   } else if (selectedView === 2) {
+    const build = skillView();
+    reportLine("Class", className(build?.class) ?? "None yet");
+    reportLine("Role", roleName(build?.role) ?? "None yet");
     const body = pinmonLook.body(snapshot.origin);
     if (body) {
       const { elements } = snapshot.origin;
