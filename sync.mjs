@@ -1,4 +1,5 @@
 import { deriveGenetics } from "./evolution/genetics.mjs";
+import { offerClasses } from "./evolution/habits.mjs";
 import { languageTraits } from "./evolution/progression.mjs";
 import {
   languageCache,
@@ -92,6 +93,13 @@ export function createSync(db, client, now = Date.now) {
       },
       sparks: verified ? readSparks(db, profile, now()) : null,
       skills: verified ? readSkills(db, profile, now()) : null,
+      // The classes that this activity offers. Nicknames choose in their browser.
+      classes: data
+        ? offerClasses(
+            { ...data, languages },
+            verified ? Number(profile.slice(7)) : 0,
+          )
+        : [],
       earned: stored ? { total: stored.best_half_xp / 2 } : null,
       comparison: verified ? (data?.comparison ?? null) : null,
       languages: languages.map(({ name, bytes, share }) => ({

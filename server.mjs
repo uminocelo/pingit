@@ -381,11 +381,18 @@ export function createPingitServer() {
           return send(403);
         if (req.headers["x-pingit-profile"] !== session.profile)
           return send(409);
-        const learned = url.searchParams.get("learned") ?? "";
+        const list = (name) =>
+          (url.searchParams.get(name) ?? "").split(",").filter(Boolean);
         const result = chooseSkills(
           db,
           session.profile,
-          learned ? learned.split(",") : [],
+          {
+            learned: list("learned"),
+            equipped: list("equipped"),
+            class: url.searchParams.get("class") || null,
+            role: url.searchParams.get("role") || null,
+          },
+          sync.pinmon(session.profile).classes,
         );
         return result
           ? send(200, JSON.stringify(result), "application/json")

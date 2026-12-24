@@ -20,6 +20,10 @@
   levels give a point, and so does a big goal in each game. Take points back for
   free whenever you like. Skills your pet already learned stay. Care points no
   longer buy skills.
+- Give your pinmon a class and a role, under pinmon → **Skills**. At Silver, your
+  GitHub habits offer three of twelve classes, from Barbarian to Wizard. The roles
+  are Top, Jungle, Mid, ADC/APC and Support. Learn element and class skills and
+  take four of them to Pingit Arena, a game that is on its way.
 - Every new GitHub player gets an egg. After the first sync, it hatches into a
   pinmon with a body of its own: birds, fish, frogs, insects, snakes and more.
   The body comes from your GitHub ID and the date your
@@ -36,7 +40,7 @@
   Pingit asks which save to keep when two browsers changed the pet.
 - Play with friends from your own computer. `scripts/host-friends.sh` shares
   Pingit through an ngrok link until you stop it.
-- The database moves to schema 16. Back it up before upgrading, since older
+- The database moves to schema 17. Back it up before upgrading, since older
   versions cannot open it.
 
 ## v0.3.0 · New routes and resumable sync

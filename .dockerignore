@@ -47,4 +47,5 @@ pingo-*/test.js
 !storage.mjs
 !evolution/atlas.mjs
 !evolution/genetics.mjs
+!evolution/habits.mjs
 !sprite.js

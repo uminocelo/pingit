@@ -415,19 +415,13 @@ if (import.meta.main) {
       ...history,
       ...(await client.collectRepositories(login)),
     };
-    const { xp, total, stage, remaining } = evaluate(snapshot);
+    const { xp, total } = evaluate(snapshot);
     const languages = snapshot.languages.map(({ name, bytes, share }) => ({
       name,
       bytes,
       share,
     }));
-    console.log(
-      JSON.stringify(
-        { ...snapshot, languages, xp, total, stage, remaining },
-        null,
-        2,
-      ),
-    );
+    console.log(JSON.stringify({ ...snapshot, languages, xp, total }, null, 2));
   } catch (error) {
     console.error(
       "Public repository preview failed:",

@@ -118,7 +118,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 16 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 17 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -139,7 +139,7 @@ has the same one in every Pingit. Players from before get the date from their
 next sign-in or sync. Version 14 adds Sparks and levels, described below.
 Version 15 replaces stages with ranks. Current players start at the first level
 of the rank with the same body, and keep their dates. Version 16 adds the skill
-tree choices.
+tree choices, and version 17 the class, the role and the skills for a match.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new ranks once and complete the queued job atomically.
@@ -180,16 +180,24 @@ games (port 18761).
 ## Skill tree
 
 `skills.js` holds the tree that all games share, and `talents.js` shows it under
-pinmon → **Skills**. For now it has the care branch, which Tamagotchi uses.
+pinmon → **Skills**. Tamagotchi uses the care skills. Element and class skills and
+roles wait for Pingit Arena, and change nothing yet.
 
 - Every 5 levels give a point until level 350, which makes 70. One big goal in
   each game gives 2 more: 4 Skyrunner postcards, and 50 Sparks fed in Tamagotchi.
-- Skills cost 1 or 2 points. Taking them back is free at any time.
-- `GET /api/pinmon` returns `skills`: points, points left, learned skills and
-  goals, or null for nicknames, whose choices stay in their browser.
-- `POST /api/skills?learned=picnic,catnap` replaces every choice at once, with a
+- Care skills cost 1 or 2 points, element skills 5 and class skills 8 and 12.
+  Taking them back is free at any time. An element skill needs that element.
+- From Silver, a player picks one of three classes. `evolution/habits.mjs` offers
+  the three strongest habits in the last sync, measured against typical amounts.
+  A chosen class stays when later habits differ, and can be changed for free.
+- A role is free for everyone. Up to four element or class skills go to a match.
+- `GET /api/pinmon` returns `skills`: points, points left, learned and
+  equipped skills, class, role and goals, or null for nicknames, whose choices stay in their browser.
+  `classes` lists the three offers, and is empty before the first sync.
+- `POST /api/skills?learned=…&equipped=…&class=…&role=…` replaces every choice at
+  once, so leaving one out clears it. It needs a
   same-origin verified session and its profile in `X-Pingit-Profile`. It answers
-  400 for an unknown skill or too few points.
+  400 when a choice is unknown, not offered or costs too much.
 - The hub passes the learned care skills to the game with `setSkills`. Skills that
   a pet learned with care points before this tree stay, for free.
 
