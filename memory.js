@@ -8,6 +8,7 @@ const petChanges =
     ? new BroadcastChannel("pingo-v1")
     : null;
 const bestKey = () => "pingoBest:" + account.saveKey;
+const lookKey = () => "pingit:look:" + account.saveKey;
 const previousKey = (key = account.saveKey) => "pingit:previous-save:" + key;
 let currentCard = null,
   offered = null;
@@ -46,6 +47,38 @@ async function withPets(mode, work) {
     db.close();
   }
 }
+// A nickname has no evolution of its own. It shows the form its card brought.
+function carriedLook() {
+  if (!account.verified)
+    try {
+      const { look, seal } = pingitCard.parse(localStorage.getItem(lookKey()));
+      return { look, seal };
+    } catch {}
+  return { look: null, seal: null };
+}
+function carryForm(data) {
+  const { look } = carriedLook();
+  if (!look) return;
+  const next = data.thresholds?.[forms.indexOf(look.stage) + 1];
+  data.carried = { ...look, remaining: next ? next - look.total : 0 };
+  data.genetics = look.genetics;
+  data.traits = look.traits;
+}
+async function askCards(path, body) {
+  const response = await fetch("/api/card/" + path, {
+    method: "POST",
+    headers: { "X-Pingit-Profile": account.saveKey },
+    body,
+  }).catch(() => null);
+  if (response?.ok) return response.text();
+  throw Error(
+    response?.status === 422
+      ? "This card cannot be opened. It was changed, or it comes from a Pingit with a different card key."
+      : response?.status === 429
+        ? "Too many cards at once. Try again in a few minutes."
+        : "Could not reach Pingit. Try again.",
+  );
+}
 const claims = (key) => IDBKeyRange.bound([key], [key, []]);
 async function readCard(pets, events) {
   const key = account.saveKey;
@@ -59,6 +92,7 @@ async function readCard(pets, events) {
     events: ids.map((id) => id[1]),
     best: Math.floor(Number(localStorage.getItem(bestKey())) || 0),
     postcards: routes.map(({ id }) => id).filter(hasPostcard),
+    ...carriedLook(),
   });
 }
 function previousCard() {
@@ -88,23 +122,43 @@ async function insertCard(card, restoring) {
     restoring ? card.best : Math.max(best, card.best),
   );
   // Verified postcards belong to the server and cannot come from a file.
-  if (!account.verified)
+  // Its evolution does too, so only a nickname takes on the card's form.
+  if (!account.verified) {
     for (const { id } of routes)
       if (card.postcards.includes(id) && !hasPostcard(id))
         localStorage.setItem(cardKey(id), String(Date.now()));
+    if (card.look && (card.pet || restoring))
+      localStorage.setItem(
+        lookKey(),
+        JSON.stringify({ ...card, pet: null, events: [], postcards: [] }),
+      );
+    else if (card.pet || restoring) localStorage.removeItem(lookKey());
+  }
   petChanges?.postMessage(key);
 }
-function memoryTile(title, card) {
+function memoryTile(title, card, mine = false) {
   const tile = document.createElement("article");
   tile.innerHTML =
     "<h3></h3><div aria-hidden='true'></div><strong></strong><p></p>";
   tile.querySelector("h3").textContent = title;
-  tile.querySelector("div").innerHTML = card.pet ? poseArt(currentStage) : "";
+  tile.querySelector("div").innerHTML = !card.pet
+    ? ""
+    : card.look
+      ? pinmonArt.svg(
+          forms.indexOf(card.look.stage),
+          card.look.genetics,
+          card.look.traits,
+        )
+      : mine
+        ? poseArt(currentStage)
+        : pinmonArt.svg(0);
   const { pet, best } = card;
   tile.querySelector("strong").textContent = pet
     ? "pinmon · Lv " + (1 + Math.floor(pet.xp / 5))
     : "No pet yet";
+  const form = card.look?.stage ?? (mine ? forms[currentStage] : null);
   tile.querySelector("p").textContent = [
+    ...(pet && form ? [form + " form"] : []),
     ...(pet
       ? [
           pet.food + " snacks · " + pet.points + " skill pts",
@@ -120,7 +174,7 @@ function showMemory(text = "") {
   offered = null;
   memoryStatus.textContent = text;
   q("#memory-cards").replaceChildren(
-    ...(currentCard ? [memoryTile("This browser", currentCard)] : []),
+    ...(currentCard ? [memoryTile("This browser", currentCard, true)] : []),
   );
   q("#memory-main").hidden = false;
   q("#memory-choice").hidden = true;
@@ -150,15 +204,20 @@ async function openMemory() {
 function offerCard(card, restoring) {
   offered = { card, restoring };
   q("#memory-cards").replaceChildren(
-    memoryTile("This browser", currentCard),
-    memoryTile(restoring ? "Previous save" : "Card from @" + card.owner, card),
+    memoryTile("This browser", currentCard, true),
+    memoryTile(
+      restoring ? "Previous save" : "Card from @" + card.owner,
+      card,
+      restoring && account.verified,
+    ),
   );
   memoryStatus.textContent = restoring
     ? "Go back to the save you replaced? The current one is kept, so you can switch again."
     : (card.pet
         ? "Replace this browser's pet with the one on the card? "
         : "This card has no pet, so yours stays. ") +
-      "The higher Skyrunner score is kept, and you can undo this.";
+      "The higher Skyrunner score is kept, and you can undo this." +
+      (account.verified ? " Your own evolution does not change." : "");
   q("#memory-main").hidden = true;
   q("#memory-choice").hidden = false;
   q("#memory-keep").focus();
@@ -166,9 +225,16 @@ function offerCard(card, restoring) {
 q("#memory-save").onclick = async () => {
   await refreshMemory();
   if (!currentCard) return;
+  let sealed;
+  try {
+    sealed = await askCards("seal", JSON.stringify(currentCard));
+  } catch (error) {
+    memoryStatus.textContent = error.message;
+    return;
+  }
   const link = document.createElement("a");
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(currentCard)], { type: "application/json" }),
+    new Blob([sealed], { type: "application/octet-stream" }),
   );
   link.href = url;
   link.download =
@@ -176,7 +242,7 @@ q("#memory-save").onclick = async () => {
     currentCard.owner +
     "-" +
     new Date().toISOString().slice(0, 10) +
-    ".json";
+    ".pingit";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   memoryStatus.textContent =
@@ -201,7 +267,7 @@ memoryFile.onchange = async () => {
   try {
     if (file.size > pingitCard.maxBytes)
       throw Error("This is not a Pingit memory card.");
-    const card = pingitCard.parse(await file.text());
+    const card = pingitCard.parse(await askCards("open", await file.text()));
     await refreshMemory();
     if (owner !== account || !memory.open || !currentCard) return;
     if (isEmpty(card)) throw Error("This card is empty.");
@@ -230,6 +296,7 @@ q("#memory-use").onclick = async () => {
     text = "Load failed. Check browser storage.";
   }
   button.disabled = false;
+  await loadSync();
   await refreshMemory(text);
   refresh();
   q("#memory-save:enabled, #memory-load")?.focus();

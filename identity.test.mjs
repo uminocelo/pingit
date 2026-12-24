@@ -177,6 +177,53 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     ["first-route", "iron-peaks"],
   );
   assert.equal((await session(nick)).saveKey, "nickname:testuser");
+  // A form sent by the browser is never sealed into a card.
+  const cards = (path, body, sid = nick, profile = "nickname:testuser") =>
+    request(origin + "/api/card/" + path, {
+      method: "POST",
+      headers: { cookie: sid, origin, "x-pingit-profile": profile },
+      body,
+    });
+  const forged = JSON.stringify({
+    format: "pingit-memory-card",
+    version: 1,
+    owner: "somebody",
+    savedAt: 1,
+    pet: null,
+    events: [],
+    best: 5,
+    postcards: [],
+    look: {
+      owner: "somebody",
+      stage: "Specialist",
+      total: 99999,
+      genetics: {
+        version: 1,
+        base: {
+          eyes: "round",
+          ears: "folded",
+          silhouette: "tall",
+          markings: "bands",
+          pattern: 1,
+        },
+        accents: { markings: "#aabbcc", movement: "#aabbcc" },
+      },
+      traits: { types: {}, paradigms: {} },
+    },
+    seal: "pingit1.forged",
+  });
+  const sealed = await (await cards("seal", forged)).text();
+  assert.match(sealed, /^pingit1\./);
+  const opened = await (await cards("open", sealed)).json();
+  assert.equal(opened.owner, "testuser");
+  assert.equal(opened.best, 5);
+  assert.equal(opened.look, null);
+  assert.equal((await cards("open", forged)).status, 422);
+  assert.equal((await cards("open", sealed + "AAAA")).status, 422);
+  assert.equal((await cards("seal", "{}")).status, 400);
+  assert.equal((await cards("seal", "x".repeat(1000001))).status, 413);
+  assert.equal((await cards("seal", forged, "")).status, 401);
+  assert.equal((await cards("seal", forged, nick, "github:123")).status, 409);
   assert.equal((await get("/api/atlas")).status, 401);
   assert.equal((await get("/api/atlas?regions")).status, 401);
   const regions = await (await get("/api/atlas?regions", nick)).json();

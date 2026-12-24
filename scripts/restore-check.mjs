@@ -55,7 +55,11 @@ source
   .run();
 retainNickname(source, "nickname:fixture");
 languageCache(source, profile).set(1, 1, { Go: 5 });
+source
+  .prepare("INSERT INTO server_keys VALUES('memory-card',?)")
+  .run(new Uint8Array(32).fill(7));
 const tables = [
+  "server_keys",
   "repository_languages",
   "nickname_expiry",
   "profiles",

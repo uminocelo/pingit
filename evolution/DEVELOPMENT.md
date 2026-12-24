@@ -115,7 +115,7 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 
 ### M12 · Memory Card
 
-1. [x] 12.1 Move saves between browsers with a checked card file. Compare before replacing, and keep the replaced save.
+1. [x] 12.1 Move saves between browsers with an encrypted card file that carries the evolved form. Compare before replacing, and keep the replaced save.
 2. [ ] 12.2 Host for friends from a personal computer over HTTPS, with sign-in, access, uptime and moving to a server covered.
 3. [ ] 12.3 Keep verified saves on the server if the player opts in. Ask when two devices changed the pet.
 

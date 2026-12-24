@@ -1,5 +1,6 @@
-// Memory card files. Players can edit them, so every field is checked and
-// copied by name. Nothing here affects evolution XP.
+// Memory card contents. The server seals the file, but browser storage can be
+// edited, so every field is checked and copied by name. Nothing here affects
+// evolution XP.
 const pingitCard = (() => {
   const format = "pingit-memory-card";
   const maxBytes = 1000000,
@@ -39,6 +40,58 @@ const pingitCard = (() => {
       synced: Math.min(synced, now),
     };
   }
+  const oneOf =
+    (...names) =>
+    (value) =>
+      names.includes(value);
+  const isTint = (value) =>
+    typeof value === "string" && /^#[0-9a-f]{6}$/.test(value);
+  const isLogin = (value) =>
+    typeof value === "string" && /^[a-z0-9-]{1,39}$/i.test(value);
+  const readShares = (shares) =>
+    Object.fromEntries(
+      Object.entries(shares).map(([name, share]) => {
+        if (!/^[^<>&"]{1,80}$/.test(name) || !(share >= 0 && share <= 1.001))
+          throw Error("This card is damaged.");
+        return [name, share];
+      }),
+    );
+  // The evolved form, as confirmed by the server for a GitHub account.
+  function readLook(look) {
+    const { owner, stage, total, genetics, traits } = look;
+    const { eyes, ears, silhouette, markings, pattern } = Object(
+      genetics?.base,
+    );
+    const accents = Object(genetics?.accents);
+    if (
+      !isLogin(owner) ||
+      !oneOf("Intern", "Junior", "Mid-level", "Senior", "Specialist")(stage) ||
+      !(Number.isFinite(total) && total >= 0) ||
+      genetics?.version !== 1 ||
+      !oneOf("round", "tall", "square", "wide")(eyes) ||
+      !oneOf("pointed", "folded", "rounded", "tufted")(ears) ||
+      !oneOf("compact", "tall", "broad", "pear")(silhouette) ||
+      !oneOf("chevrons", "freckles", "bands", "diamonds")(markings) ||
+      !(Number.isInteger(pattern) && pattern >= 0 && pattern < 65536) ||
+      !isTint(accents.markings) ||
+      !isTint(accents.movement)
+    )
+      throw Error("This card is damaged.");
+    return {
+      owner,
+      stage,
+      total,
+      genetics: {
+        version: 1,
+        base: { eyes, ears, silhouette, markings, pattern },
+        accents: { markings: accents.markings, movement: accents.movement },
+      },
+      traits: {
+        types: readShares(Object(traits?.types)),
+        paradigms: readShares(Object(traits?.paradigms)),
+      },
+    };
+  }
   function parse(text, now = Date.now()) {
     let card;
     try {
@@ -49,9 +102,10 @@ const pingitCard = (() => {
     if (card.version !== 1)
       throw Error("This card was made by a newer Pingit. Update to load it.");
     const { owner, savedAt, pet, events, best, postcards } = card;
+    const { look = null, seal = null } = card;
     if (
-      typeof owner !== "string" ||
-      !/^[a-z0-9-]{1,39}$/i.test(owner) ||
+      !isLogin(owner) ||
+      !(seal === null || (typeof seal === "string" && seal.length < 20000)) ||
       !isTime(savedAt) ||
       !isCount(best) ||
       !listOf(events, isEvent, maxEvents) ||
@@ -67,10 +121,13 @@ const pingitCard = (() => {
       events: [...events],
       best,
       postcards: [...postcards],
+      look: look === null ? null : readLook(Object(look)),
+      seal,
     };
   }
   // Older saves kept claimed events inside the pet.
-  function make({ owner, pet, events, best, postcards }, now = Date.now()) {
+  function make(save, now = Date.now()) {
+    const { owner, pet, events, best, postcards, look, seal } = save;
     const claimed = [...new Set([...events, ...(pet?.seen ?? [])])];
     return parse(
       JSON.stringify({
@@ -82,6 +139,8 @@ const pingitCard = (() => {
         events: claimed.filter(isEvent).slice(-maxEvents),
         best,
         postcards,
+        look: look ?? null,
+        seal: seal ?? null,
       }),
       now,
     );

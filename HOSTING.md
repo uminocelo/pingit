@@ -63,6 +63,12 @@ otherwise. It does not contact GitHub. Docker checks it every 30 seconds.
 `docker compose ps` shows the result. Docker alone does not restart an
 unhealthy container, so point an uptime monitor at the public URL.
 
+## Memory Card key
+
+Pingit creates a key for Memory Card files in its database, so backups
+contain it and cards keep working after a move. Set `CARD_KEY` only to accept
+cards from other Pingits that use the same value.
+
 ## Back up
 
 This takes a consistent copy while Pingit keeps running:

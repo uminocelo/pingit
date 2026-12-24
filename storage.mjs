@@ -156,6 +156,11 @@ const migrations = [
       languages TEXT NOT NULL CHECK(json_valid(languages)),
       PRIMARY KEY(profile,repository)
     ) STRICT;`),
+  // Belongs to this Pingit, not to a player.
+  (db) =>
+    db.exec(
+      "CREATE TABLE server_keys(name TEXT PRIMARY KEY, value BLOB NOT NULL) STRICT;",
+    ),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {

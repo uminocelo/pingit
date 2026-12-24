@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import card from "./card.js";
+import { DatabaseSync } from "node:sqlite";
+import { createSeal } from "./seal.mjs";
+import { migrate } from "./storage.mjs";
+import { deriveGenetics } from "./evolution/genetics.mjs";
+import { languageTraits } from "./evolution/progression.mjs";
+import { catalog } from "./public-data.mjs";
 import game from "./pingo-tamagotchi/game.js";
 
 const now = Date.parse("2026-12-24T00:00:00Z");
@@ -11,6 +17,20 @@ const save = {
   events: ["1", "22"],
   best: 120,
   postcards: ["first-route"],
+};
+function database(t) {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  return db;
+}
+const traits = languageTraits([{ share: 1, types: ["static"], paradigms: [] }]);
+const look = {
+  owner: "tester1",
+  stage: "Junior",
+  total: 640.5,
+  genetics: deriveGenetics(1, 1, traits),
+  traits,
 };
 const text = (change = {}) =>
   JSON.stringify({ ...card.make(save, now), ...change });
@@ -30,7 +50,7 @@ test("events claimed by older saves move out of the pet", () => {
   assert.deepEqual(made.pet.seen, []);
 });
 
-test("a full card fits the file limit", () => {
+test("a full card fits the file limit once sealed", (t) => {
   const events = Array.from(
     { length: 25000 },
     (_, i) =>
@@ -40,7 +60,8 @@ test("a full card fits the file limit", () => {
   );
   const made = card.make({ ...save, events }, now);
   assert.equal(made.events.length, 20000);
-  assert.ok(JSON.stringify(made).length <= card.maxBytes);
+  const { seal } = createSeal(database(t));
+  assert.ok(seal("card", JSON.stringify(made)).length <= card.maxBytes);
 });
 
 test("a clock ahead of this browser cannot freeze the pet", () => {
@@ -86,4 +107,70 @@ test("edited cards cannot add unexpected values", () => {
   const extra = card.parse(text({ earned: 1, pet: { ...pet, stage: 4 } }), now);
   assert.equal("earned" in extra, false);
   assert.equal("stage" in extra.pet, false);
+});
+
+test("a card carries the evolved form with checked artwork values", () => {
+  assert.deepEqual(card.make({ ...save, look }, now).look, look);
+  // Every documented language trait must survive the check.
+  const languages = catalog.languages;
+  assert.ok(languages.length > 50);
+  const all = languageTraits(
+    languages.map((row) => ({ ...row, share: 1 / languages.length })),
+  );
+  assert.deepEqual(
+    card.make({ ...save, look: { ...look, traits: all } }, now).look.traits,
+    all,
+  );
+  const { genetics } = look;
+  for (const change of [
+    { stage: "Wizard" },
+    { total: -1 },
+    { genetics: null },
+    { genetics: { ...genetics, base: { ...genetics.base, ears: "<b>" } } },
+    { genetics: { ...genetics, accents: { markings: '"/>', movement: "" } } },
+    { traits: { types: { "<img>": 1 }, paradigms: {} } },
+  ])
+    assert.throws(
+      () => card.make({ ...save, look: { ...look, ...change } }, now),
+      /damaged/,
+      JSON.stringify(change),
+    );
+});
+
+test("a sealed card hides its contents and rejects any change", (t) => {
+  const db = database(t);
+  const { seal, open } = createSeal(db);
+  const sealed = seal("card", text());
+  assert.equal(open("card", sealed), text());
+  assert.doesNotMatch(
+    Buffer.from(sealed.split(".")[1], "base64url").toString("latin1"),
+    /tester1|first-route/,
+  );
+  assert.notEqual(seal("card", text()), sealed);
+  const [head, body] = sealed.split(".");
+  const bytes = Buffer.from(body, "base64url");
+  for (let i = 0; i < bytes.length; i++) {
+    const edited = Buffer.from(bytes);
+    edited[i] ^= 1;
+    assert.equal(open("card", head + "." + edited.toString("base64url")), null);
+  }
+  for (const other of [null, "", text(), "pingit1.", sealed.slice(0, -4)])
+    assert.equal(open("card", other), null);
+  assert.equal(open("look", sealed), null);
+  // The key survives a restart.
+  assert.equal(createSeal(db).open("card", sealed), text());
+});
+
+test("only Pingits that share a card key open each other's cards", (t) => {
+  const mine = database(t);
+  const key = "cousins-memory-card-key";
+  const before = createSeal(mine).seal("card", "old");
+  assert.equal(createSeal(database(t)).open("card", before), null);
+  const shared = createSeal(mine, key);
+  assert.equal(shared.open("card", before), "old");
+  assert.equal(
+    createSeal(database(t), key).open("card", shared.seal("card", "new")),
+    "new",
+  );
+  assert.throws(() => createSeal(mine, "short"), /CARD_KEY/);
 });

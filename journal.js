@@ -92,6 +92,7 @@ function renderReport() {
   const { preview, traits, genetics, languages, history, earned } = snapshot;
   if (selectedView === 0) {
     const { xp } = preview;
+    if (snapshot.carried) note("GitHub preview for @" + account.login);
     for (const [label, value] of [
       ["Public repositories", xp.repositories],
       ["Stars received", xp.stars],
@@ -119,7 +120,9 @@ function renderReport() {
     if (genetics) {
       const { eyes, ears, silhouette, markings } = genetics.base;
       note(
-        "Your GitHub ID gives pinmon " +
+        (snapshot.carried
+          ? "This pinmon’s GitHub ID gives it "
+          : "Your GitHub ID gives pinmon ") +
           eyes +
           " eyes, " +
           ears +
@@ -127,7 +130,7 @@ function renderReport() {
           silhouette +
           " shape and " +
           markings +
-          ". These stay with you through every stage.",
+          ". These stay through every stage.",
       );
     } else note("Sign in with GitHub to get permanent features.");
     for (const [pool, text] of [
@@ -171,7 +174,8 @@ function selectView(i) {
 function renderJournal(status) {
   const { earned, preview, synced, stale, refreshAt, retryAt, state } =
     snapshot;
-  const progress = earned ?? preview;
+  const { carried } = snapshot;
+  const progress = earned ?? carried ?? preview;
   const index = Math.max(0, forms.indexOf(progress?.stage));
   const key = JSON.stringify([index, snapshot.genetics, snapshot.traits]);
   if (portraitKey !== key) {
@@ -182,10 +186,17 @@ function renderJournal(status) {
     stopPortrait = animateForm(portrait, index, false, journal);
   }
   q("#owner").textContent =
-    "@" + account.login + (account.verified ? "" : " · Preview");
+    "@" +
+    account.login +
+    (account.verified
+      ? ""
+      : carried
+        ? " · Card from @" + carried.owner
+        : " · Preview");
   q("#form").textContent = progress?.stage ?? "pinmon";
   q("#earned").textContent = progress
-    ? numeric(progress.total) + (earned ? " XP earned" : " XP preview")
+    ? numeric(progress.total) +
+      (earned || carried ? " XP earned" : " XP preview")
     : "XP pending";
   const bar = q("#journey");
   bar.hidden = !progress;
@@ -198,9 +209,11 @@ function renderJournal(status) {
   }
   q("#goal").textContent = !progress
     ? ""
-    : progress.remaining
-      ? numeric(progress.remaining) + " XP to " + forms[index + 1]
-      : "Final stage reached";
+    : carried
+      ? "Evolves on @" + carried.owner + "’s GitHub account"
+      : progress.remaining
+        ? numeric(progress.remaining) + " XP to " + forms[index + 1]
+        : "Final stage reached";
   const details = [status];
   if (synced)
     details.push(

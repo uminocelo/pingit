@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { migrate, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 // Pass "controller" for the gamepad journey. Each journey has its own port
 // and database, so both can run at the same time.
 const journey = process.argv[2] ?? "main";
@@ -638,9 +638,10 @@ try {
         const { pet, events, best } = await withPets("readonly", readCard);
         return [pet?.xp ?? null, events, best];
       });
-    seed(6, null);
+    seed(6, 600);
+    db.exec("UPDATE stage_history SET revealed_at=earned_at");
     const first = await open(6);
-    await first.waitForFunction(() => routes.length && snapshot);
+    await first.waitForFunction(() => routes.length && currentStage === 1);
     await first.evaluate(() => openMemory());
     await first.locator("#memory article").waitFor();
     assert.equal(await first.locator("#memory-save").isDisabled(), true);
@@ -651,7 +652,13 @@ try {
     const saving = first.waitForEvent("download");
     await first.locator("#memory-save").click();
     const file = await (await saving).path();
-    assert.match((await saving).suggestedFilename(), /^pingit-tester6-.*json$/);
+    assert.match(
+      (await saving).suggestedFilename(),
+      /^pingit-tester6-.*pingit$/,
+    );
+    const sealed = readFileSync(file, "utf8");
+    assert.doesNotMatch(sealed, /tester6|999/);
+    const formArt = await first.evaluate(() => poseArt(1));
 
     const second = await open(3, "", {
       viewport: { width: 390, height: 844 },
@@ -664,11 +671,11 @@ try {
     assert.equal(await second.locator("#memory-restore").isVisible(), false);
     const status = second.locator("#memory-status");
     await second.locator("#memory-file").setInputFiles({
-      name: "other.json",
-      mimeType: "application/json",
-      buffer: Buffer.from("{}"),
+      name: "edited.pingit",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(sealed.slice(0, 40) + "AAAA" + sealed.slice(40)),
     });
-    await status.filter({ hasText: "not a Pingit memory card" }).waitFor();
+    await status.filter({ hasText: "It was changed" }).waitFor();
     await second.locator("#memory-file").setInputFiles(file);
     await second.getByText("Card from @tester6").waitFor();
     assert.equal(await second.locator("#memory article").count(), 2);
@@ -679,10 +686,37 @@ try {
     await status.filter({ hasText: "Card loaded" }).waitFor();
     // Claimed events travel with the pet. The higher score stays.
     assert.deepEqual(await getSave(second), [42, ["888", "999"], 300]);
+    // The nickname shows the evolved form from the card, even after a reload.
+    await second.reload();
+    await second.waitForFunction(() => currentStage === 1);
+    assert.equal(await second.evaluate(() => poseArt(currentStage)), formArt);
+    await second.locator("#avatar").tap();
+    await second.locator("#form-name").filter({ hasText: "Junior" }).waitFor();
+    await second.keyboard.press("Escape");
+    await second.evaluate(() => openJournal());
+    await second.locator("#form").filter({ hasText: "Junior" }).waitFor();
+    assert.match(
+      await second.locator("#owner").innerText(),
+      /@tester1 · Card from @tester6/,
+    );
+    for (const tab of await second.locator("#views button").all())
+      await tab.tap();
+    await second.keyboard.press("Escape");
+    // A card made here passes the same form on.
+    assert.equal(
+      await second.evaluate(async () => {
+        const card = await withPets("readonly", readCard);
+        const again = await askCards("seal", JSON.stringify(card));
+        return JSON.parse(await askCards("open", again)).look.owner;
+      }),
+      "tester6",
+    );
+    await second.evaluate(() => openMemory());
     await second.locator("#memory-restore").tap();
     await second.locator("#memory-use").tap();
     await status.filter({ hasText: "restored" }).waitFor();
     assert.deepEqual(await getSave(second), [5, ["7"], 300]);
+    assert.equal(await second.evaluate(() => currentStage), 0);
     await second.locator("#memory-restore").tap();
     await second.locator("#memory-use").tap();
     await status.filter({ hasText: "restored" }).waitFor();

@@ -16,6 +16,7 @@
 !hub.js
 !removal.js
 !limits.mjs
+!seal.mjs
 !pingo-*/
 pingo-*/**
 !pingo-*/*.html

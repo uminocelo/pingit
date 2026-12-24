@@ -115,7 +115,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 8 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 9 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -128,6 +128,7 @@ sharing table. No profile is published during the upgrade.
 Version 7 records when each nickname preview expires, 60 days after its last
 sign-in. Existing previews start a full period at the upgrade.
 Version 8 adds language bytes per public repository, described below.
+Version 9 adds this server's Memory Card key.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new stages once and complete the queued job atomically.
@@ -277,12 +278,21 @@ is kept, and claimed events travel with the pet so snacks are not granted
 twice. **Previous save** switches back to the pet you replaced. Loading
 again overwrites that previous save, so keep card files you care about.
 
-Nickname profiles also gain the card's postcards. GitHub profiles keep theirs
-on the server, so a card cannot add any. Cards never change evolution XP.
-They contain your username and are plain text that anyone can edit, so treat
-a best score from a card as a friendly claim.
+A card made by a GitHub account also carries pinmon's evolved form. A nickname
+shows that form and whose card it came from, but it keeps evolving only on
+the GitHub account. Nicknames gain the card's postcards too. GitHub profiles
+keep their own evolution and postcards, whatever the card says.
 
-Files are never uploaded. `card.js` defines and checks the format.
+The server encrypts each card, so an edited file does not open. The form comes
+from the server's own records, never from the browser. The pet and best score
+still live in the browser, where a determined player can change them **before**
+saving a card, so they are not proof. Cards never change evolution XP.
+
+A card opens on the Pingit that made it. To move cards between Pingits, give
+each the same `CARD_KEY` of at least 20 characters. Anyone with that key can
+make valid cards, so share it only with people you trust. Files are sent to
+Pingit to be sealed or opened and are not stored. `card.js` checks the
+contents and `seal.mjs` encrypts them.
 Choosing a file needs a keyboard, mouse or touch, not only a controller.
 
 ## Controllers

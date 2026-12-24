@@ -1,3 +1,5 @@
+import card from "./card.js";
+import { createSeal } from "./seal.mjs";
 import { createSharing } from "./sharing.mjs";
 import { clientAddress, createLimiter, proxyHops } from "./limits.mjs";
 import { deleteProfile, purgeNicknames, retainNickname } from "./storage.mjs";
@@ -31,10 +33,12 @@ if (import.meta.main && protocol === "https:" && !hops)
   );
 const limitSignIn = createLimiter(20, 600000);
 const limitSync = createLimiter(120, 600000);
+const limitCards = createLimiter(60, 600000);
 const random = () => randomBytes(32).toString("base64url");
 
 const db = new DatabaseSync(process.env.DB_PATH || "pingit.sqlite");
 const sync = createSync(db, publicData);
+const cards = createSeal(db, process.env.CARD_KEY);
 const sharing = createSharing(db, sync, origin);
 if (import.meta.main)
   setInterval(
@@ -203,6 +207,58 @@ export function createPingitServer() {
         deleteProfile(db, session.profile);
         replace({}, 0);
         return send(204);
+      }
+      if (path === "/api/card/seal" || path === "/api/card/open") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin) return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        if (limited(limitCards)) return send(429);
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > card.maxBytes) return send(413);
+          chunks.push(chunk);
+        }
+        const body = Buffer.concat(chunks).toString("utf8");
+        if (path === "/api/card/seal") {
+          let save;
+          try {
+            save = card.parse(body);
+          } catch {
+            return send(400);
+          }
+          // Never trust a form sent by the browser. It comes from this
+          // server's records, or from a card this server opened.
+          let look = null;
+          if (session.user.verified) {
+            const { earned, genetics, traits } = sync.pinmon(session.profile);
+            if (earned && genetics)
+              look = {
+                owner: session.user.login,
+                stage: earned.stage,
+                total: earned.total,
+                genetics,
+                traits,
+              };
+          } else look = JSON.parse(cards.open("look", save.seal) ?? "null");
+          const sealed = {
+            ...save,
+            owner: session.user.login,
+            savedAt: Date.now(),
+            look,
+            seal: null,
+          };
+          return send(200, cards.seal("card", JSON.stringify(sealed)));
+        }
+        const text = cards.open("card", body.trim());
+        if (text === null) return send(422);
+        const save = card.parse(text);
+        if (save.look)
+          save.seal = cards.seal("look", JSON.stringify(save.look));
+        return send(200, JSON.stringify(save), "application/json");
       }
       if (path === "/api/pinmon/reveal") {
         if (!valid || !session.user) return send(401);
