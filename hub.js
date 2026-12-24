@@ -59,7 +59,8 @@ function shareAppearance() {
   if (!game?.pingitProfile) return;
   if (game.pingitProfile.saveKey !== account.saveKey) return clearSession();
   // Render in the hub. The games only need the artwork and its foot anchor.
-  const svg = poseArt(currentStage).replace(
+  // They are flat, so they see pinmon from the front.
+  const svg = poseArt(currentStage, "idle", "front").replace(
     "<svg ",
     '<svg width="48" height="48" ',
   );

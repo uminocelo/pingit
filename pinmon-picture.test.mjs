@@ -21,9 +21,13 @@ const filled = (row) => row.some(Boolean);
 test("every form stands on the ground inside its picture, at every stage", () => {
   let id = 0;
   for (const form of genes.limits.form)
-    for (let n = 0; n < 5; n++) {
-      const body = genes.create(player(++id), { form });
-      const grid = picture.draw(n, body, genes.elements.slice(1, 1 + n));
+    for (let n = 0; n < 10; n++) {
+      const view = n % 2 ? "front" : "turned",
+        stage = n >> 1;
+      if (view === "turned") id++;
+      const body = genes.create(player(id), { form });
+      const known = genes.elements.slice(1, 1 + stage);
+      const grid = picture.draw(stage, body, known, "idle", view);
       // A thin tip may fall between two pixels.
       const feet = grid.slice(picture.ground - 3, picture.ground);
       assert.ok(feet.some(filled), form + " reaches the ground");
@@ -53,6 +57,26 @@ test("poses differ, and the same pinmon always gives the same picture", () => {
     all[0],
     /^<svg [^<>]+>(<path fill="#[0-9a-f]{6}" d="[\dMhvHZ ]+"\/>)+<\/svg>$/,
   );
+});
+
+test("the front view looks straight at the face, in the middle", () => {
+  const body = genes.create(player(3), { form: "upright", eyes: "tall" });
+  // The visor is ink on both sides of the middle, as wide on each.
+  const visor = (view) => {
+    const rows = picture.draw(1, body, [], "blink", view);
+    const reach = (row, step) => {
+      let x = step > 0 ? 48 : 47;
+      while (row[x] === "#191835") x += step;
+      return Math.abs(x - 47.5);
+    };
+    return rows
+      .map((row) => [reach(row, -1), reach(row, 1)])
+      .sort((a, b) => b[0] + b[1] - a[0] - a[1])[0];
+  };
+  const [left, right] = visor("front");
+  assert.ok(left > 5 && Math.abs(left - right) <= 1, `${left} and ${right}`);
+  const [far, near] = visor("turned");
+  assert.ok(Math.abs(far - near) > 3, `${far} and ${near}`);
 });
 
 test("only a hatched player leaves the first pinmon", () => {

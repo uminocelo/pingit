@@ -212,7 +212,8 @@ Opening either game directly uses the original sprite and standalone storage.
 `pinmon-picture.js` draws the same poses for a generated pinmon. It renders the
 3D body in software on a 96×96 grid, which fits both games at their real pixel
 size, so it needs no WebGL and also runs in the server for public cards.
-`pinmonPicture.of` chooses between both renderers. It uses the new one only
+The menus turn pinmon a little to the side, and the flat games ask for the
+`front` view. `pinmonPicture.of` chooses between both renderers. It uses the new one only
 when `origin.hatched` is set, which the server does not send yet.
 
 For browser checks, install the version of Playwright pinned in

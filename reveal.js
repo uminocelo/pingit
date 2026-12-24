@@ -4,7 +4,8 @@ const evolution = q("#evolution");
 const forms = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
 const avatar = q("#avatar");
 const still = () => reduced.matches || home.classList.contains("static");
-const poseArt = (stage, pose) => pinmonPicture.of(stage, snapshot, pose);
+const poseArt = (stage, pose, view) =>
+  pinmonPicture.of(stage, snapshot, pose, view);
 let currentStage = 0,
   headerKey = "";
 function updateAvatar(stage) {

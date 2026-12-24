@@ -8,10 +8,17 @@ const pinmonPicture = (() => {
     ground = 84;
   const ink = "#191835";
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  // Seen from the front, a little to the side and from above.
-  const back = unit([0.58, 0.3, 0.82]),
-    right = unit(cross([0, 1, 0], back)),
-    up = cross(back, right);
+  // Each view is the directions to the right, up and toward the viewer. The
+  // menus turn pinmon a little, and the flat games see it from the front.
+  const facing = (toward) => {
+    const back = unit(toward),
+      right = unit(cross([0, 1, 0], back));
+    return [right, cross(back, right), back];
+  };
+  const views = {
+    turned: facing([0.58, 0.3, 0.82]),
+    front: facing([0, 0.16, 1]),
+  };
   const sun = unit([-0.15, 0.85, 0.75]);
 
   function angles(genes, pose) {
@@ -36,12 +43,12 @@ const pinmonPicture = (() => {
   }
   // Three corners per triangle, as seen by the viewer: x to the right, y up,
   // z closer, then how much light falls there.
-  function look(parts, joints) {
+  function look(parts, joints, view) {
     return pinmonBody.arrange(parts, identity, joints).map((m, i) => {
       const { solid, flat } = parts[i];
       const axis = [m.slice(0, 3), m.slice(4, 7), m.slice(8, 11)],
         origin = m.slice(12, 15);
-      const rows = [right, up, back].map((to) => [
+      const rows = views[view].map((to) => [
         ...axis.map((v) => dot(v, to)),
         dot(origin, to),
       ]);
@@ -68,7 +75,7 @@ const pinmonPicture = (() => {
     });
   }
   // Scale and position come from the body at rest, so poses do not jitter.
-  function frame(shapes) {
+  function frame(shapes, view) {
     let left = Infinity,
       low = Infinity,
       end = -Infinity,
@@ -80,6 +87,8 @@ const pinmonPicture = (() => {
         low = Math.min(low, seen[k + 1]);
         high = Math.max(high, seen[k + 1]);
       }
+    // From the front, the body stays in the middle whatever floats beside it.
+    if (view === "front") left = -(end = Math.max(end, -left));
     // Small bodies look small, but never too small for the menus.
     const fit = Math.min(88 / (end - left), 78 / (high - low));
     return {
@@ -90,12 +99,12 @@ const pinmonPicture = (() => {
   }
   // Building takes longest, so the poses of one pinmon share its body.
   let last = {};
-  function model(stage, genes, elements) {
-    const key = JSON.stringify([stage, genes, elements]);
+  function model(stage, genes, elements, view) {
+    const key = JSON.stringify([stage, genes, elements, view]);
     if (last.key !== key) {
       const parts = pinmonCreature.build(stage, genes, elements);
-      const rest = look(parts, {});
-      last = { key, parts, rest, view: frame(rest) };
+      const rest = look(parts, {}, view);
+      last = { key, parts, rest, fit: frame(rest, view) };
     }
     return last;
   }
@@ -115,10 +124,11 @@ const pinmonPicture = (() => {
     if (tone > 0.12) return hex(color);
     return hex(color.map((v, i) => v * 0.68 + [0.03, 0.02, 0.08][i]));
   }
-  function draw(stage, genes, elements = [], pose = "idle") {
-    const { parts, rest, view } = model(stage, genes, elements);
-    const { scale, middle, low } = view;
-    const shapes = pose === "idle" ? rest : look(parts, angles(genes, pose));
+  function draw(stage, genes, elements = [], pose = "idle", view = "turned") {
+    const { parts, rest, fit } = model(stage, genes, elements, view);
+    const { scale, middle, low } = fit;
+    const shapes =
+      pose === "idle" ? rest : look(parts, angles(genes, pose), view);
     const depth = new Float64Array(size * size).fill(-Infinity),
       owner = new Int32Array(size * size).fill(-1),
       grid = Array.from({ length: size }, () => Array(size).fill(null));
@@ -227,10 +237,10 @@ const pinmonPicture = (() => {
     origin?.hatched
       ? pinmonGenes.create(origin, {}, { polyglot: origin.polyglot })
       : null;
-  function of(stage, look, pose = "idle") {
+  function of(stage, look, pose = "idle", view = "turned") {
     const genes = body(look?.origin);
     return genes
-      ? svg(stage, genes, look.origin.elements, pose)
+      ? svg(stage, genes, look.origin.elements, pose, view)
       : pinmonArt.svg(stage, look?.genetics, look?.traits, pose);
   }
   return { draw, svg, body, of, size, ground };

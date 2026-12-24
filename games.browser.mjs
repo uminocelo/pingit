@@ -768,6 +768,10 @@ try {
       await hatched.evaluate(() => avatar.querySelector("svg").children.length),
       drawn.split("<path").length - 1,
     );
+    const front = await hatched.evaluate(() =>
+      poseArt(currentStage, "idle", "front"),
+    );
+    assert.notEqual(front, drawn);
     for (const name of ["tamagotchi", "skyrunner"]) {
       await hatched.evaluate((name) => (location.hash = name), name);
       const image = await (name === "skyrunner"
@@ -789,7 +793,7 @@ try {
           'width="48" height="48" ',
           "",
         ),
-        drawn,
+        front,
       );
     }
     await hatched.evaluate(() => (location.hash = ""));
