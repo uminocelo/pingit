@@ -64,8 +64,10 @@ jobs:
           npm install --no-save --no-package-lock --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
           npx playwright install --with-deps --only-shell chromium
           node games.browser.mjs & main=$!
-          # Release tags before v0.2.0 have a single journey.
+          # Earlier release tags have fewer journeys.
           controller=0
           if [[ -f gamepad.js ]]; then node games.browser.mjs controller || controller=$?; fi
+          online=0
+          if [[ -f online.js ]]; then node games.browser.mjs online || online=$?; fi
           wait "$main"
-          exit "$controller"
+          exit "$((controller || online))"

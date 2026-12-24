@@ -6,6 +6,7 @@ import { DatabaseSync, backup } from "node:sqlite";
 import {
   languageCache,
   migrate,
+  onlineSaves,
   retainNickname,
   saveSnapshot,
 } from "./storage.mjs";
@@ -58,7 +59,9 @@ languageCache(source, profile).set(1, 1, { Go: 5 });
 source
   .prepare("INSERT INTO server_keys VALUES('memory-card',?)")
   .run(new Uint8Array(32).fill(7));
+onlineSaves(source).put(profile, "", { best: 5 });
 const tables = [
+  "saves",
   "server_keys",
   "repository_languages",
   "nickname_expiry",

@@ -119,8 +119,8 @@
     <p>
       This permanently deletes the Pingit account for
       <strong id="removal-owner"></strong>: earned XP and stages, badges,
-      postcards, sign-ins and any public profile. It cannot be undone. Your
-      GitHub account is not affected.
+      postcards, online save, sign-ins and any public profile. It cannot be
+      undone. Your GitHub account is not affected.
     </p>
     <label
       ><input id="removal-local" type="checkbox" /> Also delete this browser’s
@@ -161,6 +161,7 @@
       <button id="memory-save">Save to a file</button>
       <button id="memory-load">Load a file</button>
       <button id="memory-restore" hidden>Previous save</button>
+      <button id="memory-online" hidden>Online save</button>
       <small>Loading a card never changes your evolution XP.</small>
     </div>
     <div id="memory-choice" hidden>
@@ -191,6 +192,7 @@
   <script src="postcards.js"></script>
   <script src="card.js"></script>
   <script src="memory.js"></script>
+  <script src="online.js"></script>
   <script src="publish.js"></script>
   <script src="removal.js"></script>
   <script src="hub.js"></script>

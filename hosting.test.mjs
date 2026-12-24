@@ -14,6 +14,7 @@ import {
   deleteProfile,
   languageCache,
   migrate,
+  onlineSaves,
   purgeNicknames,
   retainNickname,
   saveSnapshot,
@@ -78,6 +79,7 @@ function populate(db, id, login) {
   };
   saveSnapshot(db, id, { ...data, ...evaluate(data) }, Date.now());
   languageCache(db, id).set(1, 1, { Go: 1 });
+  onlineSaves(db).put(id, "", { best: 1 });
   if (id.startsWith("github:"))
     db.prepare("INSERT INTO sharing VALUES(?,?,1,1)").run(
       id,

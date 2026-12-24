@@ -182,7 +182,7 @@ const groups = {
     [
       "Memory Card",
       "Heart",
-      () => "Move your pet to another browser",
+      () => (account ? onlineSummary() : "Move your pet to another browser"),
       () => openMemory(),
     ],
   ],

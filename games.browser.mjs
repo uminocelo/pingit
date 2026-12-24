@@ -7,11 +7,11 @@ import { migrate, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-// Pass "controller" for the gamepad journey. Each journey has its own port
+// Pass "controller" for the gamepad journey or "online" for online saves. Each journey has its own port
 // and database, so both can run at the same time.
 const journey = process.argv[2] ?? "main";
-assert.ok(["main", "controller"].includes(journey));
-const port = journey === "main" ? 18757 : 18758;
+const port = { main: 18757, controller: 18758, online: 18759 }[journey];
+assert.ok(port);
 const origin = "http://127.0.0.1:" + port;
 const directory = mkdtempSync(join(tmpdir(), "test-evo-"));
 const file = join(directory, "demo.sqlite");
@@ -303,7 +303,200 @@ try {
     await controllerJourney();
     assert.deepEqual(errors, []);
     console.log("Controller browser checks passed");
+  } else if (journey === "online") {
+    await onlineJourney();
+    assert.deepEqual(errors, []);
+    console.log("Online save browser checks passed");
   } else await mainJourney();
+  // One GitHub account in two browsers.
+  async function onlineJourney() {
+    seed(7, 600);
+    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    const key = "github:7";
+    const evolution = () =>
+      db.prepare("SELECT best_half_xp n FROM pinmons").get().n;
+    const evolved = evolution();
+    const enter = async () => {
+      const page = await open(7);
+      await page.waitForFunction(() => routes.length && currentStage === 1);
+      return page;
+    };
+    // Changes the pet as Tamagotchi would, without the online copy knowing.
+    const care = (page, xp, best = 0) =>
+      page.evaluate(
+        async ([key, xp, best]) => {
+          if (best) localStorage["pingoBest:" + key] = best;
+          await withPets("readwrite", async (pets, events) => {
+            pets.put({ ...hatch(Date.now()), xp }, key);
+            events.put(true, [key, String(xp)]);
+          });
+        },
+        [key, xp, best],
+      );
+    const local = (page) =>
+      page.evaluate(async () => {
+        const { pet, best } = await withPets("readonly", readCard);
+        return [pet?.xp ?? null, best];
+      });
+    const sync = (page) =>
+      page.evaluate(async () => {
+        await syncOnline();
+        return onlineState;
+      });
+    const stored = () => {
+      const row = db.prepare("SELECT card FROM saves").get();
+      if (!row) return null;
+      const { pet, best } = JSON.parse(row.card);
+      return [pet.xp, best];
+    };
+    const status = (page) => page.locator("#memory-status");
+    const choose = (page, name) =>
+      page.getByRole("button", { name, exact: true }).click();
+
+    // Nothing leaves the browser until the player turns it on.
+    const first = await enter();
+    await care(first, 42, 120);
+    assert.equal(await sync(first), "off");
+    assert.equal(stored(), null);
+    await first.evaluate(() => openMemory());
+    await choose(first, "Online save · Off");
+    await choose(first, "Not now");
+    assert.equal(stored(), null);
+    await choose(first, "Online save · Off");
+    await choose(first, "Turn on");
+    await status(first).filter({ hasText: "Online save is on" }).waitFor();
+    assert.deepEqual(stored(), [42, 120]);
+    await first.keyboard.press("Escape");
+
+    // An empty browser picks the save up by itself.
+    const second = await enter();
+    await second.waitForFunction(() => onlineState === "on");
+    assert.deepEqual(await local(second), [42, 120]);
+
+    // Real play uploads by itself, and an open game shows the update.
+    await first.evaluate(() => (location.hash = "tamagotchi"));
+    const game = first.frameLocator("iframe");
+    await game.locator("#level").filter({ hasText: "LV 9" }).waitFor();
+    await second.evaluate(() => (location.hash = "tamagotchi"));
+    await second.frameLocator("iframe").locator("#play").click();
+    for (let i = 0; i < 40 && stored()[0] !== 43; i++)
+      await second.waitForTimeout(100);
+    assert.deepEqual(stored(), [43, 120]);
+    assert.equal(await sync(first), "on");
+    assert.deepEqual(await local(first), [43, 120]);
+    await game.locator("#points").filter({ hasText: "1 pts" }).waitFor();
+    for (const page of [first, second]) {
+      await page.evaluate(() => (location.hash = ""));
+      await page.waitForSelector("iframe", { state: "detached" });
+      await sync(page);
+    }
+
+    // The higher score wins without touching the pet.
+    await second.evaluate(
+      (key) => (localStorage["pingoBest:" + key] = 500),
+      key,
+    );
+    await sync(second);
+    await sync(first);
+    assert.deepEqual(await local(first), [43, 500]);
+
+    // Both change while one is offline. Neither is replaced without asking.
+    await first.route("**/api/save**", (route) => route.abort());
+    await care(first, 50);
+    assert.equal(await sync(first), "offline");
+    await care(second, 60);
+    assert.equal(await sync(second), "on");
+    await first.unroute("**/api/save**");
+    assert.equal(await sync(first), "conflict");
+    await first.getByText("Your pet changed in two places").waitFor();
+    assert.deepEqual(
+      [await local(first), stored()],
+      [
+        [50, 500],
+        [60, 500],
+      ],
+    );
+    // Leaving the question open changes nothing.
+    await first.keyboard.press("Escape");
+    assert.equal(await sync(first), "conflict");
+    assert.deepEqual(
+      [await local(first), stored()],
+      [
+        [50, 500],
+        [60, 500],
+      ],
+    );
+    await first.evaluate(() => openMemory());
+    await choose(first, "Keep this browser");
+    await status(first).filter({ hasText: "now online" }).waitFor();
+    assert.deepEqual(stored(), [50, 500]);
+    assert.equal(await first.evaluate(() => previousCard().pet.xp), 60);
+    await first.keyboard.press("Escape");
+    assert.equal(await sync(second), "on");
+    assert.deepEqual(await local(second), [50, 500]);
+
+    // The other answer takes the online save and keeps the local one.
+    await care(first, 70);
+    await sync(first);
+    await care(second, 80);
+    assert.equal(await sync(second), "conflict");
+    await second.getByText("Your pet changed in two places").waitFor();
+    await choose(second, "Use online save");
+    await status(second).filter({ hasText: "Online save loaded" }).waitFor();
+    assert.deepEqual(await local(second), [70, 500]);
+    assert.equal(await second.evaluate(() => previousCard().pet.xp), 80);
+    await second.keyboard.press("Escape");
+
+    // A browser that lost its pet gets it back instead of uploading nothing.
+    await second.evaluate(
+      (key) => withPets("readwrite", async (pets) => void pets.delete(key)),
+      key,
+    );
+    assert.equal(await sync(second), "on");
+    assert.deepEqual(
+      [await local(second), stored()],
+      [
+        [70, 500],
+        [70, 500],
+      ],
+    );
+
+    // A server restored from an old backup must not undo newer care.
+    const old = JSON.parse(db.prepare("SELECT card FROM saves").get().card);
+    db.prepare("UPDATE saves SET revision='old',saved_at=1,card=?").run(
+      JSON.stringify({ ...old, pet: { ...old.pet, xp: 10 } }),
+    );
+    assert.equal(await sync(first), "conflict");
+    assert.deepEqual(await local(first), [70, 500]);
+    await choose(first, "Keep this browser");
+    await status(first).filter({ hasText: "now online" }).waitFor();
+    assert.deepEqual(stored(), [70, 500]);
+
+    // Turning it off deletes the online copy and nothing else.
+    await choose(first, "Online save · On");
+    await choose(first, "Turn off");
+    await status(first).filter({ hasText: "Online save is off" }).waitFor();
+    assert.equal(stored(), null);
+    assert.equal(await sync(second), "off");
+    assert.equal(stored(), null);
+    assert.deepEqual(await local(first), [70, 500]);
+    assert.deepEqual(await local(second), [70, 500]);
+    // Care XP and online saves never touch evolution.
+    assert.equal(evolution(), evolved);
+
+    // Nicknames have no online save.
+    db.exec("INSERT INTO profiles VALUES('nickname:guest','guest')");
+    db.prepare("INSERT INTO sessions(hash,profile,expires) VALUES(?,?,?)").run(
+      createHash("sha256").update("8").digest("hex"),
+      "nickname:guest",
+      Date.now() + 100000,
+    );
+    const guest = await open(8);
+    await guest.waitForFunction(() => routes.length && snapshot);
+    await guest.evaluate(() => openMemory());
+    await guest.locator("#memory article").waitFor();
+    assert.equal(await guest.locator("#memory-online").isVisible(), false);
+  }
   async function mainJourney() {
     seed(1, 1673.5);
     db.exec("UPDATE stage_history SET revealed_at=earned_at");
@@ -729,7 +922,7 @@ try {
       };
     });
     await second.locator("#memory-use").tap();
-    await status.filter({ hasText: "Load failed" }).waitFor();
+    await status.filter({ hasText: "did not work" }).waitFor();
     assert.equal((await getSave(second))[0], 6);
     await second.goto(origin + "/#tamagotchi");
     await second.reload();

@@ -2,7 +2,12 @@ import card from "./card.js";
 import { createSeal } from "./seal.mjs";
 import { createSharing } from "./sharing.mjs";
 import { clientAddress, createLimiter, proxyHops } from "./limits.mjs";
-import { deleteProfile, purgeNicknames, retainNickname } from "./storage.mjs";
+import {
+  deleteProfile,
+  onlineSaves,
+  purgeNicknames,
+  retainNickname,
+} from "./storage.mjs";
 import { createSync } from "./sync.mjs";
 import { createAtlas, routes as routeList } from "./evolution/atlas.mjs";
 import { catalog, publicDataClient, languageCount } from "./public-data.mjs";
@@ -34,10 +39,12 @@ if (import.meta.main && protocol === "https:" && !hops)
 const limitSignIn = createLimiter(20, 600000);
 const limitSync = createLimiter(120, 600000);
 const limitCards = createLimiter(60, 600000);
+const limitSaves = createLimiter(300, 600000);
 const random = () => randomBytes(32).toString("base64url");
 
 const db = new DatabaseSync(process.env.DB_PATH || "pingit.sqlite");
 const sync = createSync(db, publicData);
+const saves = onlineSaves(db);
 const cards = createSeal(db, process.env.CARD_KEY);
 const sharing = createSharing(db, sync, origin);
 if (import.meta.main)
@@ -73,7 +80,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js postcards.js card.js memory.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
@@ -126,6 +133,16 @@ export function createPingitServer() {
       }
     }
     // Returns whole minutes to wait, or 0 when the request may continue.
+    const readBody = async (limit) => {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > limit) return null;
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks).toString("utf8");
+    };
     const limited = (take) => {
       const wait = take(clientAddress(req, hops));
       if (wait) res.setHeader("Retry-After", wait);
@@ -208,6 +225,50 @@ export function createPingitServer() {
         replace({}, 0);
         return send(204);
       }
+      if (path === "/api/save") {
+        if (!valid || !session.user) return send(401);
+        if (!["GET", "PUT", "DELETE"].includes(req.method)) return send(405);
+        if (!session.user.verified) return send(403);
+        if (req.method !== "GET" && req.headers.origin !== origin)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        const wait = limitSaves(session.profile);
+        if (wait) {
+          res.setHeader("Retry-After", wait);
+          return send(429);
+        }
+        const revision = url.searchParams.get("revision") ?? "";
+        if (req.method === "DELETE") {
+          saves.remove(session.profile);
+          return send(204);
+        }
+        if (req.method === "GET") {
+          const current = saves.get(session.profile);
+          return current && current.revision === revision
+            ? send(204)
+            : send(200, JSON.stringify(current), "application/json");
+        }
+        const body = await readBody(500000);
+        if (body === null) return send(413);
+        let save;
+        try {
+          save = card.parse(body);
+        } catch {
+          return send(400);
+        }
+        // Evolution and postcards already have their own server records.
+        const result = saves.put(session.profile, revision, {
+          ...save,
+          owner: session.user.login,
+          postcards: [],
+          look: null,
+          seal: null,
+        });
+        return result
+          ? send(200, JSON.stringify(result), "application/json")
+          : send(412);
+      }
       if (path === "/api/card/seal" || path === "/api/card/open") {
         if (!valid || !session.user) return send(401);
         if (req.method !== "POST") return send(405);
@@ -215,14 +276,8 @@ export function createPingitServer() {
         if (req.headers["x-pingit-profile"] !== session.profile)
           return send(409);
         if (limited(limitCards)) return send(429);
-        const chunks = [];
-        let size = 0;
-        for await (const chunk of req) {
-          size += chunk.length;
-          if (size > card.maxBytes) return send(413);
-          chunks.push(chunk);
-        }
-        const body = Buffer.concat(chunks).toString("utf8");
+        const body = await readBody(card.maxBytes);
+        if (body === null) return send(413);
         if (path === "/api/card/seal") {
           let save;
           try {

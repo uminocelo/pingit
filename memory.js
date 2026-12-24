@@ -104,13 +104,16 @@ function previousCard() {
 }
 const isEmpty = (card) => !card.pet && !card.best && !card.postcards.length;
 // The replaced save is kept before anything changes. A failure to keep it
-// cancels the load. Restoring puts back exactly what was there.
-async function insertCard(card, restoring) {
+// cancels the load. An exact load also restores an empty slot or lower score.
+// Online updates pass the save they expect to replace, in case it changed.
+async function insertCard(card, { exact = false, expected = null } = {}) {
   const key = account.saveKey;
   await withPets("readwrite", async (pets, events) => {
     const replaced = await readCard(pets, events);
-    localStorage.setItem(previousKey(), JSON.stringify(replaced));
-    if (!card.pet && !restoring) return;
+    if (expected === null)
+      localStorage.setItem(previousKey(), JSON.stringify(replaced));
+    else if (fingerprint(replaced) !== expected) throw Error("Save changed");
+    if (!card.pet && !exact) return;
     events.delete(claims(key));
     if (card.pet) pets.put(card.pet, key);
     else pets.delete(key);
@@ -119,7 +122,7 @@ async function insertCard(card, restoring) {
   const best = Number(localStorage.getItem(bestKey())) || 0;
   localStorage.setItem(
     bestKey(),
-    restoring ? card.best : Math.max(best, card.best),
+    exact ? card.best : Math.max(best, card.best),
   );
   // Verified postcards belong to the server and cannot come from a file.
   // Its evolution does too, so only a nickname takes on the card's form.
@@ -127,12 +130,12 @@ async function insertCard(card, restoring) {
     for (const { id } of routes)
       if (card.postcards.includes(id) && !hasPostcard(id))
         localStorage.setItem(cardKey(id), String(Date.now()));
-    if (card.look && (card.pet || restoring))
+    if (card.look && (card.pet || exact))
       localStorage.setItem(
         lookKey(),
         JSON.stringify({ ...card, pet: null, events: [], postcards: [] }),
       );
-    else if (card.pet || restoring) localStorage.removeItem(lookKey());
+    else if (card.pet || exact) localStorage.removeItem(lookKey());
   }
   petChanges?.postMessage(key);
 }
@@ -180,6 +183,7 @@ function showMemory(text = "") {
   q("#memory-choice").hidden = true;
   q("#memory-save").disabled = !currentCard || isEmpty(currentCard);
   memoryRestore.hidden = !previousCard();
+  showOnline();
 }
 async function refreshMemory(text) {
   const owner = account;
@@ -199,28 +203,53 @@ async function openMemory() {
   showMemory("Reading…");
   memory.showModal();
   await refreshMemory();
-  q("#memory-save:enabled, #memory-load")?.focus();
+  if (conflict && currentCard) offerOnline();
+  else q("#memory-save:enabled, #memory-load")?.focus();
 }
-function offerCard(card, restoring) {
-  offered = { card, restoring };
+// Shows a question with two answers. Going back changes nothing.
+function ask(cards, text, [keepLabel, keep], [useLabel, use]) {
+  offered = { keep, use };
   q("#memory-cards").replaceChildren(
     memoryTile("This browser", currentCard, true),
-    memoryTile(
-      restoring ? "Previous save" : "Card from @" + card.owner,
-      card,
-      restoring && account.verified,
-    ),
+    ...cards,
   );
-  memoryStatus.textContent = restoring
-    ? "Go back to the save you replaced? The current one is kept, so you can switch again."
-    : (card.pet
-        ? "Replace this browser's pet with the one on the card? "
-        : "This card has no pet, so yours stays. ") +
-      "The higher Skyrunner score is kept, and you can undo this." +
-      (account.verified ? " Your own evolution does not change." : "");
+  memoryStatus.textContent = text;
+  q("#memory-keep").textContent = keepLabel;
+  q("#memory-use").textContent = useLabel;
   q("#memory-main").hidden = true;
   q("#memory-choice").hidden = false;
   q("#memory-keep").focus();
+}
+const cancelChoice = () => {
+  showMemory("Nothing changed.");
+  q("#memory-load").focus();
+};
+function offerCard(card, restoring) {
+  ask(
+    [
+      memoryTile(
+        restoring ? "Previous save" : "Card from @" + card.owner,
+        card,
+        restoring && account.verified,
+      ),
+    ],
+    restoring
+      ? "Go back to the save you replaced? The current one is kept, so you can switch again."
+      : (card.pet
+          ? "Replace this browser's pet with the one on the card? "
+          : "This card has no pet, so yours stays. ") +
+          "The higher Skyrunner score is kept, and you can undo this." +
+          (account.verified ? " Your own evolution does not change." : ""),
+    ["Keep current", cancelChoice],
+    [
+      "Use this one",
+      async () => {
+        await insertCard(card, { exact: restoring });
+        await syncOnline();
+        return restoring ? "Previous save restored." : "Card loaded.";
+      },
+    ],
+  );
 }
 q("#memory-save").onclick = async () => {
   await refreshMemory();
@@ -281,26 +310,24 @@ memoryRestore.onclick = async () => {
   const card = previousCard();
   if (card && currentCard) offerCard(card, true);
 };
-q("#memory-keep").onclick = () => {
-  showMemory("Nothing changed.");
-  q("#memory-load").focus();
-};
-q("#memory-use").onclick = async () => {
-  const { card, restoring } = offered;
-  const button = q("#memory-use");
-  button.disabled = true;
-  let text = restoring ? "Previous save restored." : "Card loaded.";
+async function answer(action) {
+  const buttons = [q("#memory-keep"), q("#memory-use")];
+  for (const button of buttons) button.disabled = true;
+  let text;
   try {
-    await insertCard(card, restoring);
+    text = await action();
   } catch {
-    text = "Load failed. Check browser storage.";
+    text = "That did not work. Your save is unchanged. Try again.";
   }
-  button.disabled = false;
+  for (const button of buttons) button.disabled = false;
+  if (text === undefined) return;
   await loadSync();
   await refreshMemory(text);
   refresh();
   q("#memory-save:enabled, #memory-load")?.focus();
-};
+}
+q("#memory-keep").onclick = () => answer(offered.keep);
+q("#memory-use").onclick = () => answer(offered.use);
 q("#close-memory").onclick = () => memory.close();
 memory.onclose = () => {
   if (active) {
@@ -313,7 +340,7 @@ function memoryInput(x, y, confirm, back) {
     (button) => button.getClientRects().length,
   );
   const index = buttons.indexOf(document.activeElement);
-  if (back) offered ? q("#memory-keep").click() : memory.close();
+  if (back) offered ? cancelChoice() : memory.close();
   else if (confirm) buttons[index]?.click();
   else if (x || y)
     buttons[(index + (x || y) + buttons.length) % buttons.length].focus();
