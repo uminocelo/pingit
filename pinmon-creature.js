@@ -1272,7 +1272,7 @@ const pinmonCreature = (() => {
         ]);
       }
     };
-    const front = [0, -0.03, rz + 0.055];
+    const front = [0, -0.1, rz + 0.02];
     if (element === "earth") {
       ring(collar.solid, [0, 0, 0], [rx, rz], 0.03, "#74533a");
       around(12, (at, i, out) =>
