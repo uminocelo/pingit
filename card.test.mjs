@@ -33,8 +33,7 @@ const look = {
   traits,
   origin: {
     id: 583231,
-    firstLogin: 1767225600000,
-    seed: "Ab_-9",
+    created: 1767225600000,
     elements: ["fire", "water"],
     polyglot: true,
     hatched: true,
@@ -143,8 +142,8 @@ test("a card carries the evolved form with checked artwork values", () => {
   for (const change of [
     { origin: "x" },
     { origin: { ...origin, id: 0 } },
-    { origin: { ...origin, firstLogin: 1.5 } },
-    { origin: { ...origin, seed: "<b>" } },
+    { origin: { ...origin, created: 1.5 } },
+    { origin: { ...origin, created: "<b>" } },
     { origin: { ...origin, elements: ["fire", "fire"] } },
     { origin: { ...origin, elements: ["metal"] } },
     { origin: { ...origin, polyglot: 1 } },

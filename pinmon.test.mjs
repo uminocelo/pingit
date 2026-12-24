@@ -35,6 +35,7 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
       stars,
       repositories: 2,
       publicCommits: 3,
+      created: 1300000000000,
       languageBytes: { Elixir: 90, Go: 10 },
     };
     saveSnapshot(db, profile, { ...input, ...evaluate(input) }, time);

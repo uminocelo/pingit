@@ -234,7 +234,7 @@ const pinmonPicture = (() => {
   // A player who hatched a generated pinmon has its body drawn from their
   // origin. Everyone else keeps the first pinmon.
   const body = (origin) =>
-    origin?.hatched
+    origin?.hatched && origin.created
       ? pinmonGenes.create(origin, {}, { polyglot: origin.polyglot })
       : null;
   function of(stage, look, pose = "idle", view = "turned") {

@@ -394,6 +394,7 @@ test("leap day split preserves the single second before midnight and every repo"
     [mid, to],
   ]);
   assert.deepEqual(result, {
+    created: Date.parse(from),
     asOf: to,
     publicCommits: 100,
     years: [{ year: 2024, commits: 100 }],

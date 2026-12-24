@@ -161,6 +161,11 @@ test("complete syncs cross each boundary exactly once and retain Specialist afte
 
 test("a complete sync teaches elements from the languages it collected", async (t) => {
   const f = setup(t);
+  const commits = f.client.collectCommits;
+  f.client.collectCommits = async (...args) => ({
+    ...(await commits(...args)),
+    created: 1300000000000,
+  });
   f.client.collectRepositories = async () => ({
     repositories: 1,
     stars: 1,
@@ -177,6 +182,7 @@ test("a complete sync teaches elements from the languages it collected", async (
   await s.tick();
   const { origin, languages } = s.pinmon(key);
   assert.equal(origin.id, 42);
+  assert.equal(origin.created, 1300000000000);
   assert.equal(origin.polyglot, false);
   assert.deepEqual(origin.elements, ["water"]);
   assert.equal("usedAt" in languages[0], false);

@@ -1,6 +1,6 @@
-// Recipe 2: a whole creature from one player. The GitHub ID, the first login
-// time and a random seed are mixed into every gene. Each gene has its own
-// draw, so adding a new gene later never changes the ones a pinmon has.
+// Recipe 2: a whole creature from one player. The GitHub ID and the date
+// the account was created are mixed into every gene, so a username is enough
+// to know a pinmon. Each gene has its own draw, so adding a new gene later never changes the ones a pinmon has.
 const pinmonGenes = (() => {
   const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   // Every option, in the order the genes are drawn. Legs come in pairs: a
@@ -280,9 +280,9 @@ const pinmonGenes = (() => {
   }
   // A small, well-mixed hash that gives the same number everywhere.
   function draw(source, gene) {
-    // DNA comes from the first login and the seed alone.
+    // DNA comes from the creation date alone.
     const id = gene === "dna" ? "" : source.id;
-    const text = `pinmon:2:${id}:${source.firstLogin}:${source.seed}:${gene}`;
+    const text = `pinmon:2:${id}:${source.created}:${gene}`;
     let a = 0x9e3779b9,
       b = 0x85ebca6b;
     for (let i = 0; i < text.length; i++) {

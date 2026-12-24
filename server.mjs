@@ -182,7 +182,7 @@ export function createPingitServer() {
           db.prepare(
             "INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET login=excluded.login",
           ).run(profile, data.user.login);
-          if (data.user.id) welcomePlayer(db, profile);
+          if (data.user.id) welcomePlayer(db, profile, data.user.created);
           else retainNickname(db, profile);
         }
         db.prepare("INSERT INTO sessions VALUES(?,?,?,?,?)").run(
@@ -604,7 +604,8 @@ export function createPingitServer() {
         )
           throw Error();
         stage = "save";
-        replace({ user: { id: user.id, login: user.login } }, 86400);
+        const created = Date.parse(user.created_at);
+        replace({ user: { id: user.id, login: user.login, created } }, 86400);
         sync.schedule("github:" + user.id);
         return redirect("/");
       }

@@ -8,20 +8,15 @@ const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const genes = vm.runInNewContext(read("./pinmon-genes.js") + "\npinmonGenes");
 const player = (id, change) => ({
   id,
-  firstLogin: 1767225600000,
-  seed: "abc",
+  created: 1767225600000,
   ...change,
 });
 const polyglot = { polyglot: true };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-test("the ID, first login and seed each change the pinmon, and repeat it", () => {
+test("the ID and creation date each change the pinmon, and repeat it", () => {
   const one = genes.create(player(583231));
   assert(same(one, genes.create(player(583231))));
-  for (const change of [
-    { id: 583232 },
-    { firstLogin: 1767225600001 },
-    { seed: "abd" },
-  ])
+  for (const change of [{ id: 583232 }, { created: 1767225601000 }])
     assert(!same(one, genes.create({ ...player(583231), ...change })));
   // A changed recipe would silently redraw every pinmon.
   assert.deepEqual({ ...one }, JSON.parse(read("./pinmon-genes.sample.json")));
@@ -33,22 +28,23 @@ test("no change redraws the pinmons that players already hatched", () => {
   for (let id = 1; id <= 2000; id++)
     all.push(
       genes.create(
-        { id, firstLogin: 1767225600000 + id * 60000, seed: "s" + id },
+        { id, created: 1200000000000 + id * 86399000 },
         {},
         { polyglot: id % 2 === 0 },
       ),
     );
   assert.equal(
     createHash("sha256").update(JSON.stringify(all)).digest("hex"),
-    "a7ae77d44460715a6bbf899ece9544c28f8e70c9848502086309c354e0468345",
+    "086b0ce19b13f565b14fae618ff580dcc493092c1ff560b9e44508c8b1ed4eb8",
   );
 });
-test("DNA comes from the first login and the seed, not the ID", () => {
+test("DNA comes from the creation date, not the ID", () => {
   const dna = (change) => genes.create({ ...player(1), ...change }).dna;
   const seen = new Set();
   for (let i = 0; i < 40; i++) {
-    assert.equal(dna({ id: i + 1, seed: "x" + i }), dna({ seed: "x" + i }));
-    seen.add(dna({ seed: "x" + i }));
+    const created = 1300000000000 + i * 86399000;
+    assert.equal(dna({ id: i + 1, created }), dna({ created }));
+    seen.add(dna({ created }));
   }
   assert.equal(seen.size, 4);
 });
@@ -56,7 +52,11 @@ const insects = ["butterfly", "moth", "dragonfly", "fly", "mosquito"];
 test("bodies follow the rules and every option appears", () => {
   const seen = {};
   for (let id = 1; id <= 4000; id++) {
-    const g = genes.create(player(id, { seed: "s" + id }), {}, polyglot);
+    const g = genes.create(
+      player(id, { created: 1300000000000 + id * 86399000 }),
+      {},
+      polyglot,
+    );
     const { dna, form, legs, arms, tails } = g;
     const level = g.orientation === "horizontal";
     const bodies = {

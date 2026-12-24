@@ -4,11 +4,14 @@ const hatchery = q("#hatchery");
 let eggSure = false,
   eggOffered = false;
 const canHatch = () =>
-  !!account?.verified && !!snapshot?.origin && !snapshot.origin.hatched;
+  !!account?.verified &&
+  !!snapshot?.origin?.created &&
+  !snapshot.origin.hatched;
 function eggSummary() {
   if (!account?.verified) return "GitHub sign-in required";
   if (!snapshot?.origin) return "Checking…";
   if (isEgg()) return "Hatches after your first GitHub sync";
+  if (!snapshot.origin.created) return "Arrives with your next GitHub sync";
   return snapshot.origin.hatched
     ? "Your pinmon has hatched"
     : "Hatch a new pinmon, once";
@@ -18,12 +21,14 @@ function openEgg() {
   details(
     "Egg",
     !account?.verified
-      ? "Sign in with GitHub to hatch a pinmon of your own. Its body comes from your GitHub ID, your first login and a random seed."
+      ? "Sign in with GitHub to hatch a pinmon of your own. Its body comes from your GitHub ID and the date your account was created, so nobody else has it."
       : isEgg()
         ? "Your egg hatches when the first GitHub sync finishes."
         : snapshot?.origin?.hatched
           ? "Your pinmon came from this egg. Each player can hatch only one."
-          : "Pingit is still loading your pinmon. Try again in a moment.",
+          : snapshot?.origin
+            ? "Your egg arrives with the next GitHub sync, or when you sign in again."
+            : "Pingit is still loading your pinmon. Try again in a moment.",
   );
 }
 // Asks first, and once more before hatching, since that cannot be undone.

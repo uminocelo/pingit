@@ -392,6 +392,7 @@ export function publicDataClient(token, request = fetch) {
     return {
       publicCommits: years.reduce((n, y) => n + y.commits, 0),
       years,
+      created,
       asOf: iso(end),
     };
   }

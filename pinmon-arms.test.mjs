@@ -11,8 +11,7 @@ const { genes, creature, body } = vm.runInNewContext(
 );
 const player = (id, change) => ({
   id,
-  firstLogin: 1767225600000,
-  seed: "abc",
+  created: 1767225600000,
   ...change,
 });
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];

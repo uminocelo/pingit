@@ -43,6 +43,7 @@ function seed(i, total) {
   if (total === null) return; // Fresh verified player, before the first sync.
   const data = {
     publicCommits: total * 2,
+    created: 1300000000000,
     repositories: 0,
     stars: 0,
     languageBytes: {
@@ -417,7 +418,7 @@ try {
 
     // A new player sees an egg until the first sync, then it hatches.
     seed(2, null);
-    welcomePlayer(db, "github:2");
+    welcomePlayer(db, "github:2", 1300000000000);
     p = await open(2, "", {}, () => {
       const real = window.fetch;
       // This server has no data token, so it cannot say that a sync waits.
@@ -865,7 +866,7 @@ try {
         if (args[0] !== "/api/pinmon") return response;
         const data = await response.json();
         data.origin = {
-          ...{ id: 1, firstLogin: 1767225600000, seed: "s2" },
+          ...{ id: 1, created: 1767225600000 },
           ...{ elements: ["water"], polyglot: false, hatched: true },
         };
         return Response.json(data);

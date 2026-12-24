@@ -11,8 +11,7 @@ const { genes, creature, body } = vm.runInNewContext(
 );
 const player = (id, change) => ({
   id,
-  firstLogin: 1767225600000,
-  seed: "abc",
+  created: 1767225600000,
   ...change,
 });
 const polyglot = { polyglot: true };
@@ -97,7 +96,11 @@ test("a snake's head sits on its neck, also when it moves", () => {
 });
 test("bodies have the parts their genes ask for and stand on the ground", () => {
   for (let id = 1; id <= 90; id++) {
-    const g = genes.create(player(id, { seed: "b" + id }), {}, polyglot),
+    const g = genes.create(
+        player(id, { created: 1300000000000 + id * 86399000 }),
+        {},
+        polyglot,
+      ),
       stage = id % 5,
       parts = creature.build(stage, g, genes.elements.slice(id % 6));
     const count = (name) =>

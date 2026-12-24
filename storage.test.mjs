@@ -255,36 +255,40 @@ test("verified cosmetics cross exact thresholds once and survive lower snapshots
   }
 });
 
-test("the first login and seed are written once", (t) => {
+test("the creation date is written once, whenever it arrives", (t) => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   migrate(db);
-  db.exec("INSERT INTO profiles VALUES('github:1','a'),('github:2','b')");
+  db.exec("INSERT INTO profiles VALUES('github:1','a')");
+  const created = () => readOrigin(db, "github:1").created;
+  for (const wrong of [undefined, null, NaN, -5, 1.5, "2020"]) {
+    rememberOrigin(db, "github:1", wrong);
+    assert.equal(created(), null);
+  }
   rememberOrigin(db, "github:1", 1000);
-  const first = readOrigin(db, "github:1");
-  assert.equal(first.id, 1);
-  assert.equal(first.firstLogin, 1000);
-  assert.match(first.seed, /^[\w-]{16}$/);
-  assert.deepEqual(first.elements, []);
   rememberOrigin(db, "github:1", 2000);
-  assert.deepEqual(readOrigin(db, "github:1"), first);
-  rememberOrigin(db, "github:2", 1000);
-  assert.notEqual(readOrigin(db, "github:2").seed, first.seed);
+  rememberOrigin(db, "github:1");
+  assert.equal(created(), 1000);
+  assert.deepEqual(readOrigin(db, "github:1").elements, []);
   // Nicknames have no pinmon of their own.
   rememberOrigin(db, nick, 1000);
   assert.equal(readOrigin(db, nick), null);
 });
 
-test("the upgrade gives existing players an origin from their first sync", (t) => {
+test("existing players get their creation date from the next sync", (t) => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   legacy(db);
   db.exec("INSERT INTO profiles VALUES('github:8','unsynced')");
-  const before = Date.now();
   migrate(db);
-  assert.equal(readOrigin(db, id).firstLogin, 100);
-  assert(readOrigin(db, "github:8").firstLogin >= before);
+  assert.equal(readOrigin(db, id).created, null);
+  assert.equal(readOrigin(db, "github:8").created, null);
   assert.equal(readOrigin(db, nick), null);
+  // No egg hatches before its body is known.
+  assert(!chooseBody(db, id, "hatch"));
+  saveSnapshot(db, id, { total: 2000, languages: [], created: 7000 }, 400);
+  assert.equal(readOrigin(db, id).created, 7000);
+  assert(chooseBody(db, id, "hatch"));
   const saved = readOrigin(db, id);
   migrate(db);
   assert.deepEqual(readOrigin(db, id), saved);
@@ -301,16 +305,15 @@ test("only a new player starts with an egg, and nothing undoes a hatched one", (
   };
   // Signing in again does not hatch the pinmon of a player from before.
   assert.deepEqual(state(id), [false, false]);
-  welcomePlayer(db, id);
+  welcomePlayer(db, id, 5000);
   assert.deepEqual(state(id), [false, false]);
-  const { seed } = readOrigin(db, id);
   assert(chooseBody(db, id, "keep"));
   assert.deepEqual(state(id), [false, true]);
   assert(chooseBody(db, id, "hatch"));
   assert(chooseBody(db, id, "hatch"));
   assert(!chooseBody(db, id, "keep"));
   assert.deepEqual(state(id), [true, true]);
-  assert.equal(readOrigin(db, id).seed, seed);
+  assert.equal(readOrigin(db, id).created, 5000);
   db.exec("INSERT INTO profiles VALUES('github:9','new')");
   assert(!chooseBody(db, "github:9", "hatch"));
   welcomePlayer(db, "github:9");
@@ -332,7 +335,6 @@ test("elements are learned at each sync, fit the earned stage and stay", (t) => 
   };
   // Without code there is nothing to learn from yet.
   assert.deepEqual(elements(0, []), []);
-  assert.equal(readOrigin(db, "github:1").firstLogin, 500);
   // An Intern takes the element of the most recent language.
   const all = [
     { ...java, usedAt: 1 },

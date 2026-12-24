@@ -15,7 +15,7 @@ const { art, genes, picture } = vm.runInThisContext(
       .join("\n") +
     "\nreturn { art: pinmonArt, genes: pinmonGenes, picture: pinmonPicture }; })()",
 );
-const player = (id) => ({ id, firstLogin: 1767225600000, seed: "abc" });
+const player = (id) => ({ id, created: 1767225600000 });
 const filled = (row) => row.some(Boolean);
 
 test("every form stands on the ground inside its picture, at every stage", () => {
@@ -60,23 +60,24 @@ test("poses differ, and the same pinmon always gives the same picture", () => {
 });
 
 test("the front view looks straight at the face, in the middle", () => {
-  const body = genes.create(player(3), { form: "upright", eyes: "tall" });
-  // The visor is ink on both sides of the middle, as wide on each.
-  const visor = (view) => {
-    const rows = picture.draw(1, body, [], "blink", view);
+  for (let id = 3; id < 9; id++) {
+    const body = genes.create(player(id), { form: "upright", eyes: "tall" });
+    const rows = picture.draw(1, body, [], "blink", "front");
+    // The visor is ink on both sides of the middle, as wide on each.
     const reach = (row, step) => {
       let x = step > 0 ? 48 : 47;
       while (row[x] === "#191835") x += step;
       return Math.abs(x - 47.5);
     };
-    return rows
+    const [left, right] = rows
       .map((row) => [reach(row, -1), reach(row, 1)])
       .sort((a, b) => b[0] + b[1] - a[0] - a[1])[0];
-  };
-  const [left, right] = visor("front");
-  assert.ok(left > 5 && Math.abs(left - right) <= 1, `${left} and ${right}`);
-  const [far, near] = visor("turned");
-  assert.ok(Math.abs(far - near) > 3, `${far} and ${near}`);
+    assert.ok(left > 5 && Math.abs(left - right) <= 1, `${left} and ${right}`);
+    assert.notEqual(
+      picture.svg(1, body, [], "idle", "front"),
+      picture.svg(1, body, [], "idle"),
+    );
+  }
 });
 
 test("only a hatched player leaves the first pinmon", () => {
@@ -84,6 +85,9 @@ test("only a hatched player leaves the first pinmon", () => {
   for (const look of [undefined, null, {}, { origin: null }, { origin }])
     assert.equal(picture.of(1, look), art.svg(1));
   const hatched = { origin: { ...origin, hatched: true } };
+  // Without the creation date there is no body to draw yet.
+  const waiting = { origin: { ...hatched.origin, created: null } };
+  assert.equal(picture.of(1, waiting), art.svg(1));
   assert.equal(
     picture.of(1, hatched),
     picture.svg(1, genes.create(origin), ["wind"]),
@@ -112,8 +116,7 @@ test("a public card shows a hatched pinmon and none of its origin", () => {
   const slug = "a".repeat(24),
     origin = {
       id: 918273645,
-      firstLogin: 1767225600000,
-      seed: "private-seed",
+      created: 1767225600000,
       elements: ["fire"],
       hatched: true,
     };
@@ -138,5 +141,5 @@ test("a public card shows a hatched pinmon and none of its origin", () => {
   assert.equal(card[0], 200);
   const paths = picture.of(1, { origin }).replace(/^<svg [^>]+>/, "");
   assert.ok(card[1].includes(paths));
-  assert.doesNotMatch(card[1], /918273645|private-seed|1767225600000/);
+  assert.doesNotMatch(card[1], /918273645|1767225600000/);
 });

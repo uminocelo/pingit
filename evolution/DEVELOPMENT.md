@@ -129,9 +129,9 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 
 ### M14 · Generated pinmons
 
-`pinmon-genes.js` is genetics recipe 2. It mixes the GitHub ID, first login time and a random seed into a separate draw per gene, so new genes never change existing ones. `pinmon-creature.js` builds the body. Players still use recipe 1.
+`pinmon-genes.js` is genetics recipe 2. It mixes the GitHub ID and the date the account was created into a separate draw per gene, so new genes never change existing ones. `pinmon-creature.js` builds the body. Players still use recipe 1.
 
-- **DNA** comes from the first login and the seed only: terrestrial, aquatic, aerial or amphibious. It limits the other genes, and `forms` and `nature` in `pinmon-genes.js` say what each kind of body may have.
+- **DNA** comes from the creation date only: terrestrial, aquatic, aerial or amphibious. It limits the other genes, and `forms` and `nature` in `pinmon-genes.js` say what each kind of body may have.
 - **Terrestrial** forms are upright (2 or 4 legs), walker (horizontal, 2 to 8 legs) and snake.
 - **Aquatic** pinmons can have those bodies too, or be a fish, shark or whale (horizontal, no legs), a sea snake or seahorse (vertical, no legs), or a squid, octopus or jellyfish (vertical, on tentacles, which count as legs). Vertical ones always have fins. Horizontal ones have none, as at least one pair of arms takes their place. A shark's back and tail fins are part of its body, not genes.
 - **Aerial** pinmons are birds (two legs, feathers, a beak and a tail; the wings are the arms) or flying insects: butterfly, moth, dragonfly, fly and mosquito. Insects have six limbs: 2, 4 or 6 legs, and the rest are arms.
@@ -142,15 +142,26 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 - **Elements** are not genes. `pinmonGenes.teaches` reads the paradigms of a language. `learn` sets the first element at first login, from the most recently used language for an Intern and from the main one for others, then adds one for each element with 10% of the player's code or 100 KB. Interns have room for 1 element, Juniors for 2, Mid-level for 3, Senior and Specialist for all 5. The rest wait for the next stage. None is ever lost. The first element chooses the gear earned at each stage, and the charms show them all. `combine` names every pair, for later mechanics. Object-oriented is fire, imperative is earth, functional is water, concurrent and event-driven is wind, and declarative and the rest are spirit. Elixir, Erlang, Gleam, Clojure and Scala teach wind and water. Without known paradigms a pinmon is neutral.
 - **Markings** appear only with the Polyglot badge (`languages-10`). The gene is already drawn, so earning the badge changes nothing else.
 
-The `origins` table keeps the first login, seed and elements of each GitHub player. The first two are written once, at sign-in, and elements are only added. `GET /api/pinmon` returns them as `origin`, and a Memory Card carries them inside its sealed `look`, so a friend's Pingit can draw the same pinmon. Genes are never saved, so recipe 2 is now frozen: a hash of 2,000 pinmons in `pinmon-genes.test.mjs` fails if it changes. A new recipe needs a version saved with each origin. Deleting the account deletes the origin, and signing in again starts a new one.
+The `origins` table keeps the creation date and elements of each GitHub player. The date is written once, at sign-in or by a sync, and elements are only added. Both inputs are public and never change, so a username is enough to know a pinmon, and every Pingit draws the same one. `GET /api/pinmon` returns them as `origin`, and a Memory Card carries them inside its sealed `look`, so a friend's Pingit can draw the same pinmon. Genes are never saved, so recipe 2 is now frozen: a hash of 2,000 pinmons in `pinmon-genes.test.mjs` fails if it changes. A new recipe needs a version saved with each origin. Deleting the account deletes the origin, and signing in again brings the same pinmon back.
 
 `rules` in `pinmon-genes.js` lists which genes must agree, two or three at a time, and `possible` checks that some body has them all. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
 
 1. [x] 14.1 Draw genes from a seed and build every body, with walking for each kind.
 2. [x] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.
 3. [x] 14.3 Players who already have a pinmon are asked once to keep it or hatch a new one. After "keep", the egg stays in the pinmon menu. Hatching is final. Menus, both games, the planet, Memory Cards and public cards draw the new bodies.
-4. [x] 14.4 Save the seed and first login with the profile. New players start with an egg, which hatches after the first sync.
+4. [x] 14.4 Save the account creation date with the profile. New players start with an egg, which hatches after the first sync.
 5. [ ] 14.5 Elements that grow. The rule and the look are ready in the generator. The list is saved at each sync, and each language is dated by the last push of its repositories. Still to do: design mechanics that give different skills, not stronger ones.
+
+### M15 Pingit Incubator
+
+A separate site where a GitHub username is enough to see an egg, get a README card and download the egg for Pingit.
+
+1. [x] 15.1 Draw bodies from the GitHub ID and account creation date.
+2. [ ] 15.2 Move the body rules, 3D bodies and pictures to `pinmon-core`, shared by both projects.
+3. [ ] 15.3 Build the Incubator page and README card.
+4. [ ] 15.4 Cache, visitor limits, a queue and a way to hide a card.
+5. [ ] 15.5 Load an egg file in Pingit.
+6. [ ] 15.6 Check both projects draw the same pinmon, then launch.
 
 ## Ideas for more games
 

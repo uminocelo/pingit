@@ -5,13 +5,17 @@ const forms = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
 const avatar = q("#avatar");
 const still = () => reduced.matches || home.classList.contains("static");
 // A new player has an egg until the first sync tells what is inside. Without
-// a data token there is no sync to wait for.
+// a data token there is no sync to wait for. No egg opens before the date the
+// account was created is known, since the body comes from it.
 const isEgg = () =>
   !!snapshot?.verified &&
   !!snapshot.origin?.hatched &&
-  !snapshot.earned &&
-  snapshot.state !== "unavailable";
-const eggGenes = () => pinmonGenes.create(snapshot.origin);
+  (!snapshot.origin.created ||
+    (!snapshot.earned && snapshot.state !== "unavailable"));
+const eggGenes = () =>
+  snapshot.origin.created
+    ? pinmonGenes.create(snapshot.origin)
+    : { coat: "#b9b4d8", second: "#7f78b8", accent: "#ffcb56" };
 const poseArt = (stage, pose, view) =>
   isEgg()
     ? pinmonPicture.egg(eggGenes())
