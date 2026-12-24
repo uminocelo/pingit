@@ -1,5 +1,15 @@
 # Pingit releases
 
+## Unreleased
+
+- Move your pet and best score to another browser with a Memory Card file,
+  under Games. You can switch back to the save you replaced.
+- A card also carries pinmon's evolved form, so a nickname can show it. Files
+  are encrypted by the server and do not open if edited. Pingits that share a
+  `CARD_KEY` accept each other's cards.
+- The database moves to schema 9. Back it up before upgrading, since older
+  versions cannot open it.
+
 ## v0.3.0 · New routes and resumable sync
 
 Climb three new language routes, collect their postcards and sync large

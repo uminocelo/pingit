@@ -101,6 +101,7 @@ function route() {
   if (removal.open) removal.close();
   if (badges.open) badges.close();
   if (gallery.open) gallery.close();
+  if (memory.open) memory.close();
   if (world.open) world.close();
   if (journal.open) journal.close();
   if (evolution.open) evolution.close("defer");
@@ -202,6 +203,8 @@ function showSync() {
       " XP" +
       (state === "ready" && !stale ? "" : " · " + labels[state])
     : labels[state];
+  if (snapshot.carried)
+    syncLabel = snapshot.carried.stage + " · from @" + snapshot.carried.owner;
   render();
   renderBadges();
   if (journal.open) renderJournal(labels[state]);
@@ -280,7 +283,10 @@ async function loadSync(action = "status") {
     if (current !== syncRequest) return;
     if (action === "ensure") return loadSync();
     snapshot = data;
-    updateAvatar(Math.max(0, forms.indexOf(snapshot.earned?.stage)));
+    carryForm(snapshot);
+    updateAvatar(
+      Math.max(0, forms.indexOf((snapshot.earned ?? snapshot.carried)?.stage)),
+    );
     shareAppearance();
     checkReveal();
   } catch {

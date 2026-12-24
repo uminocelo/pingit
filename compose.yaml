@@ -9,6 +9,7 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GITHUB_DATA_TOKEN: ${GITHUB_DATA_TOKEN:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
+      CARD_KEY: ${CARD_KEY:-}
     volumes:
       - profiles:/data
 volumes:

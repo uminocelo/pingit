@@ -28,6 +28,7 @@ function canReveal() {
     !removal.open &&
     !badges.open &&
     !gallery.open &&
+    !memory.open &&
     !document.hidden &&
     !modal.open &&
     !evolution.open
@@ -190,4 +191,9 @@ function animateForm(emblem, stage, jump, dialog = evolution) {
   };
 }
 avatar.onclick = () =>
-  present(currentStage, currentStage, snapshot?.earned, true);
+  present(
+    currentStage,
+    currentStage,
+    snapshot?.earned ?? snapshot?.carried,
+    true,
+  );

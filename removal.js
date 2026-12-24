@@ -22,6 +22,7 @@ async function clearLocalSaves(key) {
     ...routes.map(({ id }) => cardKey(id)),
     pinKey(),
     "pingoBest:" + key,
+    previousKey(key),
   ])
     localStorage.removeItem(name);
   await new Promise((resolve, reject) => {

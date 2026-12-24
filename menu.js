@@ -179,6 +179,12 @@ const groups = {
       () => (location.hash = "skyrunner"),
     ],
     ["Language atlas", "Star", () => "Explore five regions", () => openWorld()],
+    [
+      "Memory Card",
+      "Heart",
+      () => "Move your pet to another browser",
+      () => openMemory(),
+    ],
   ],
   Records: [
     ["Skyrunner", "Records", read("record")],
@@ -272,6 +278,7 @@ addEventListener("keydown", (e) => {
     removal.open ||
     badges.open ||
     gallery.open ||
+    memory.open ||
     world.open
   )
     return;
@@ -322,6 +329,7 @@ setInterval(() => {
   if (removal.open) removalInput(x, y, press.a, press.b);
   else if (publication.open) publishInput(x, y, press.a, press.b);
   else if (gallery.open) galleryInput(x, y, press.a, press.b);
+  else if (memory.open) memoryInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);
   else if (world.open) worldInput(x, y, press.a, press.b);
   else if (journal.open) journalInput(x, y, press.a, press.b);
