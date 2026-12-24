@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { DatabaseSync, backup } from "node:sqlite";
-import { migrate, retainNickname, saveSnapshot } from "./storage.mjs";
+import {
+  languageCache,
+  migrate,
+  retainNickname,
+  saveSnapshot,
+} from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
 const path = "/data/pingit.sqlite";
@@ -49,7 +54,9 @@ source
   .prepare("INSERT INTO profiles VALUES('nickname:fixture','fixture')")
   .run();
 retainNickname(source, "nickname:fixture");
+languageCache(source, profile).set(1, 1, { Go: 5 });
 const tables = [
+  "repository_languages",
   "nickname_expiry",
   "profiles",
   "sessions",

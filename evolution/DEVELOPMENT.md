@@ -102,6 +102,11 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 4. [x] 9.4 Delete verified accounts and expire nickname data.
 5. [x] 9.5 Document hosting, backup and restore. Deployment itself is separate.
 
+### M10 · Resumable sync
+
+1. [x] 10.1 Save language bytes per repository. Refetch after a push and monthly, and forget repositories that leave the public list.
+2. [x] 10.2 Resume interrupted syncs, including after a restart, without replacing the last complete snapshot.
+
 ### M11 · More Skyrunner routes
 
 1. [x] 11.1 Add three routes whose every step is documented in the catalog.

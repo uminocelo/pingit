@@ -55,7 +55,8 @@ with access to this browser profile. Use separate browser profiles for privacy.
 every session and disables public links. Browser saves go only if selected.
 To run Pingit on a public address, follow the [hosting guide](HOSTING.md).
 
-Run `node --test hosting.test.mjs` for limits, retention and deletion tests,
+Run `node --test resume.test.mjs` for interrupted and incremental syncs,
+`node --test hosting.test.mjs` for limits, retention and deletion tests,
 and `node --test identity.test.mjs` with Node 24 for isolated session tests.
 
 ## Public GitHub data for evolution
@@ -72,8 +73,13 @@ identity reuse one job. Nickname previews are separate from verified accounts.
 
 The single Compose worker persists jobs, retry times and completed snapshots
 in the existing SQLite volume. A partial response never replaces a complete
-snapshot. Rate limits pause the queue until GitHub permits retry. Transient
-failures get up to two retries with increasing delays. After that use
+snapshot. Language bytes are saved per repository as they arrive, so a retry
+continues where the last attempt stopped, even after a restart. Later syncs
+fetch only repositories pushed since, and refresh everything after 30 days.
+Repositories that leave the public listing are forgotten.
+Rate limits pause the queue until GitHub permits retry. Transient
+failures get up to two retries with increasing delays. Rate limit pauses that
+still made progress do not count. After that use
 **Refresh now** when the cooldown ends. Run only one worker per volume.
 
 For deployment, create a dedicated fine-grained GitHub token restricted to
@@ -108,7 +114,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 7 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 8 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -120,6 +126,7 @@ snapshot and preserves existing unlock times. Version 6 adds an empty
 sharing table. No profile is published during the upgrade.
 Version 7 records when each nickname preview expires, 60 days after its last
 sign-in. Existing previews start a full period at the upgrade.
+Version 8 adds language bytes per public repository, described below.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new stages once and complete the queued job atomically.

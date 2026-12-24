@@ -146,12 +146,65 @@ const migrations = [
       "INSERT INTO nickname_expiry SELECT id,? FROM profiles WHERE id LIKE 'nickname:%'",
     ).run(Date.now() + nicknameRetention);
   },
+  // Language bytes per repository let an interrupted sync continue.
+  (db) =>
+    db.exec(`CREATE TABLE repository_languages(
+      profile TEXT NOT NULL REFERENCES profiles(id),
+      repository INTEGER NOT NULL,
+      pushed_at INTEGER NOT NULL,
+      fetched_at INTEGER NOT NULL,
+      languages TEXT NOT NULL CHECK(json_valid(languages)),
+      PRIMARY KEY(profile,repository)
+    ) STRICT;`),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
   db.prepare(
     "INSERT INTO nickname_expiry VALUES(?,?) ON CONFLICT(profile) DO UPDATE SET expires=excluded.expires",
   ).run(profile, now + nicknameRetention);
+}
+
+// GitHub may take a while to recount languages after a push, so a result is
+// final only when fetched a day later. Everything is refreshed monthly.
+const settled = 86400000,
+  maxAge = 30 * 86400000;
+// Set resuming when retrying a job, to reuse what it fetched before stopping.
+export function languageCache(db, profile, now = Date.now, resuming = false) {
+  const read = db.prepare(
+    "SELECT pushed_at,fetched_at,languages FROM repository_languages WHERE profile=? AND repository=?",
+  );
+  const write = db.prepare(
+    `INSERT INTO repository_languages VALUES(?,?,?,?,?)
+ ON CONFLICT(profile,repository) DO UPDATE SET
+ pushed_at=excluded.pushed_at,fetched_at=excluded.fetched_at,languages=excluded.languages`,
+  );
+  const prune = db.prepare(
+    "DELETE FROM repository_languages WHERE profile=? AND repository NOT IN (SELECT value FROM json_each(?))",
+  );
+  return {
+    saved: 0,
+    get(repository, pushedAt) {
+      const row = read.get(profile, repository);
+      if (!row || row.pushed_at !== pushedAt) return null;
+      const age = now() - row.fetched_at;
+      const final = row.fetched_at - pushedAt >= settled && age < maxAge;
+      return final || (resuming && age < settled)
+        ? JSON.parse(row.languages)
+        : null;
+    },
+    set(repository, pushedAt, languages) {
+      write.run(
+        profile,
+        repository,
+        pushedAt,
+        now(),
+        JSON.stringify(languages),
+      );
+      this.saved++;
+    },
+    // Forget repositories that were deleted, made private or transferred.
+    keep: (repositories) => prune.run(profile, JSON.stringify(repositories)),
+  };
 }
 
 // Children first. Every table that references a profile must be listed.
@@ -165,6 +218,7 @@ function erase(db, profile) {
     "public_snapshots",
     "evolution_cache",
     "nickname_expiry",
+    "repository_languages",
   ])
     db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
   db.prepare("DELETE FROM profiles WHERE id=?").run(profile);
