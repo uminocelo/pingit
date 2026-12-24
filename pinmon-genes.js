@@ -4,10 +4,15 @@
 const pinmonGenes = (() => {
   const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   // Every option, in the order the genes are drawn. Legs come in pairs: a
-  // snake has none, and nothing ever has one.
+  // snake has none, and nothing ever has one. The form is the kind of body,
+  // and a tentacle counts as a leg.
   const limits = {
     dna: ["terrestrial", "aquatic", "aerial", "amphibious"],
     orientation: ["vertical", "horizontal"],
+    form: [
+      ...["upright", "walker", "snake", "fish", "shark", "whale"],
+      ...["sea snake", "seahorse", "squid", "octopus", "jellyfish"],
+    ],
     height: digits,
     legs: [0, 2, 4, 6, 8],
     arms: [0, 2, 4, 6],
@@ -42,10 +47,15 @@ const pinmonGenes = (() => {
   // How common each option is, when options are not equally likely.
   const chances = {
     dna: () => [4, 3, 3, 2],
-    legs: ({ orientation }) =>
-      orientation === "vertical" ? [0, 9, 1, 0, 0] : [4, 2, 8, 3, 4],
-    arms: ({ orientation }) =>
-      orientation === "vertical" ? [1, 12, 4, 3] : [14, 4, 1, 1],
+    form: () => [2, 5, 1, 2, 2, 2, 1, 2, 2, 2, 2],
+    legs: ({ form }) =>
+      ({ upright: [0, 9, 1, 0, 0], walker: [0, 2, 8, 3, 4] })[form] ?? [
+        1, 1, 1, 1, 2,
+      ],
+    arms: ({ form }) =>
+      ({ upright: [1, 12, 4, 3], seahorse: [3, 3, 1, 0] })[form] ?? [
+        14, 4, 1, 1,
+      ],
     armLength: () => [3, 5, 3, 2],
     armShape: () => [5, 3, 5, 2, 2, 1, 2],
     tailLength: () => [3, 4, 5],
@@ -61,13 +71,32 @@ const pinmonGenes = (() => {
     !list.includes(value) || dna.includes(d);
   const land = ["terrestrial", "aerial"],
     water = ["aquatic", "amphibious"];
+  // The orientation of each form, and how many legs it can have.
+  const forms = {
+    upright: ["vertical", [2, 4]],
+    walker: ["horizontal", [2, 4, 6, 8]],
+    snake: ["horizontal", [0]],
+    fish: ["horizontal", [0]],
+    shark: ["horizontal", [0]],
+    whale: ["horizontal", [0]],
+    "sea snake": ["vertical", [0]],
+    seahorse: ["vertical", [0]],
+    squid: ["vertical", [6, 8]],
+    octopus: ["vertical", [8]],
+    jellyfish: ["vertical", [4, 6, 8]],
+  };
+  const seaForms = Object.keys(forms).slice(3),
+    tentacles = ["squid", "octopus", "jellyfish"];
   const mostTails = { small: 1, medium: 5, long: 9 };
   const rules = [
-    [
-      "orientation",
-      "legs",
-      (o, legs) => o !== "vertical" || legs === 2 || legs === 4,
-    ],
+    ["orientation", "form", (o, form) => forms[form][0] === o],
+    ["form", "legs", (form, legs) => forms[form][1].includes(legs)],
+    ["dna", "form", only(["aquatic"], seaForms)],
+    // Without legs there is no tail, and tentacles leave no room for one.
+    ["legs", "tails", (legs, n) => legs > 0 || n === 0],
+    ["form", "tails", (form, n) => n === 0 || !tentacles.includes(form)],
+    ["form", "back", (form, b) => b === "none" || !tentacles.includes(form)],
+    ["form", "horns", (form, h) => form !== "jellyfish" || h === "none"],
     // Monkeys and sloths have long arms, and penguins short ones.
     [
       "armShape",
@@ -123,6 +152,23 @@ const pinmonGenes = (() => {
         (other) => other === gene || agree(gene, value, other, others[other]),
       ),
     );
+  // Whether some complete body has all of these genes.
+  const linked = Object.keys(limits).filter((gene) =>
+    rules.some(([a, b]) => a === gene || b === gene),
+  );
+  function possible(genes) {
+    for (const gene in genes)
+      if (gene in limits && !options(gene, genes).includes(genes[gene]))
+        return false;
+    const search = (known, i) => {
+      while (i < linked.length && linked[i] in known) i++;
+      if (i === linked.length) return true;
+      return options(linked[i], known).some((value) =>
+        search({ ...known, [linked[i]]: value }, i + 1),
+      );
+    };
+    return search(genes, 0);
+  }
   // A small, well-mixed hash that gives the same number everywhere.
   function draw(source, gene) {
     // DNA comes from the first login and the seed alone.
@@ -158,28 +204,35 @@ const pinmonGenes = (() => {
   function create(source, fixed = {}, { polyglot = false } = {}) {
     const kept = {};
     for (const gene in limits)
-      if (options(gene, kept).includes(fixed[gene])) kept[gene] = fixed[gene];
+      if (
+        limits[gene].includes(fixed[gene]) &&
+        possible({ ...kept, [gene]: fixed[gene] })
+      )
+        kept[gene] = fixed[gene];
     const genes = {};
     for (const gene in limits) {
       if (gene in kept) {
         genes[gene] = kept[gene];
         continue;
       }
-      const pick = (others) => {
+      const pick = (list) => {
         const weights = chances[gene]?.(genes);
-        const list = options(gene, others).flatMap((value) =>
+        const weighted = list.flatMap((value) =>
           Array(weights ? (weights[limits[gene].indexOf(value)] ?? 0) : 1).fill(
             value,
           ),
         );
-        return list[Math.floor(draw(source, gene) * list.length)];
+        return weighted[Math.floor(draw(source, gene) * weighted.length)];
       };
       // Keep the natural value unless a fixed gene rules it out.
-      const natural = pick(genes),
-        all = { ...kept, ...genes };
-      genes[gene] = options(gene, all).includes(natural)
-        ? natural
-        : (pick(all) ?? options(gene, all)[0]);
+      const all = { ...kept, ...genes };
+      const fits = (value) => possible({ ...all, [gene]: value });
+      const natural = pick(options(gene, genes));
+      if (!Object.keys(kept).length || fits(natural)) genes[gene] = natural;
+      else {
+        const list = options(gene, all).filter(fits);
+        genes[gene] = pick(list) ?? list[0];
+      }
     }
     if (!polyglot) genes.markings = "none";
     // Second and accent colors keep a clear distance from the coat.
@@ -284,7 +337,17 @@ const pinmonGenes = (() => {
       .filter((pair) => pair.split(" ").every((e) => known.includes(e)))
       .map((pair) => blends[pair]);
   return {
-    ...{ create, limits, options, agree, teaches, learn, combine, room },
+    ...{
+      create,
+      limits,
+      options,
+      agree,
+      possible,
+      teaches,
+      learn,
+      combine,
+      room,
+    },
     elements: ["neutral", ...Object.keys(elements)],
   };
 })();

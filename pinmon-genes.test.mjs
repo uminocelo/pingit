@@ -38,7 +38,26 @@ test("bodies follow the rules and every option appears", () => {
   const seen = {};
   for (let id = 1; id <= 4000; id++) {
     const g = genes.create(player(id, { seed: "s" + id }), {}, polyglot);
-    if (g.orientation === "vertical") assert([2, 4].includes(g.legs));
+    const sea = {
+      horizontal: { 0: ["snake", "fish", "shark", "whale"] },
+      vertical: { 0: ["sea snake", "seahorse"] },
+    };
+    const soft = ["squid", "octopus", "jellyfish"];
+    const plain = g.orientation === "vertical" ? "upright" : "walker";
+    if (g.dna === "aquatic")
+      assert(
+        (g.legs
+          ? [plain, ...(plain === "upright" ? soft : [])]
+          : sea[g.orientation][0]
+        ).includes(g.form),
+      );
+    else {
+      assert.equal(g.form, g.legs ? plain : "snake");
+      if (plain === "upright") assert([2, 4].includes(g.legs));
+    }
+    if (g.form === "octopus") assert.equal(g.legs, 8);
+    // No legs, no tail.
+    if (!g.legs || soft.includes(g.form)) assert.equal(g.tails, 0);
     assert.equal(g.dna === "aerial", g.wings !== "none");
     if (g.dna === "aquatic") assert.notEqual(g.fins, "none");
     if (["terrestrial", "aerial"].includes(g.dna)) {
@@ -81,12 +100,15 @@ test("fixed genes are kept, and the others make room for them", () => {
       const value = list[id % list.length];
       const g = genes.create(player(id), { [gene]: value }, polyglot);
       assert.equal(g[gene], value);
-      for (const a in genes.limits)
-        for (const b in genes.limits) assert(genes.agree(a, g[a], b, g[b]));
+      assert(genes.possible(g));
     }
   }
   for (const legs of [1, 3, 9, -2, "8", null])
     assert([0, 2, 4, 6, 8].includes(genes.create(player(1), { legs }).legs));
+  // Three genes that fit in pairs, but not together.
+  const three = { dna: "terrestrial", orientation: "vertical", legs: 8 };
+  assert(!genes.possible(three));
+  assert.notEqual(genes.create(player(1), three).legs, 8);
   // The first of two choices that cannot go together wins.
   const g = genes.create(player(1), { dna: "aquatic", wings: "bat" });
   assert.equal(g.wings, "none");

@@ -1,6 +1,7 @@
 {
   "dna": "aerial",
   "orientation": "vertical",
+  "form": "upright",
   "height": 7,
   "legs": 2,
   "arms": 6,

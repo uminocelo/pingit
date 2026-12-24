@@ -132,13 +132,14 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 `pinmon-genes.js` is genetics recipe 2. It mixes the GitHub ID, first login time and a random seed into a separate draw per gene, so new genes never change existing ones. `pinmon-creature.js` builds the body. Players still use recipe 1.
 
 - **DNA** comes from the first login and the seed only: terrestrial, aquatic, aerial or amphibious. It limits the other genes. Aerial pinmons always have wings and nobody else does. Aquatic ones always have fins and webbed feet; amphibious ones may.
-- **Body**: upright (2 or 4 legs) or horizontal (0, 2, 4, 6 or 8; none is a snake), up to 6 arms, and eight builds. Legs and arms come in pairs. Height (0 to 9) changes the size and proportions of the whole body.
+- **Form** is the kind of body: upright (2 or 4 legs), walker (horizontal, 2 to 8 legs) or snake. Only aquatic pinmons can also be a fish, shark or whale (horizontal, no legs), a sea snake or seahorse (vertical, no legs), or a squid, octopus or jellyfish (vertical, on tentacles, which count as legs).
+- **Body**: up to 6 arms, and eight builds. Legs and arms come in pairs. Height (0 to 9) changes the size and proportions of the whole body.
 - **Arms**: short, medium, long or extra long. Kinds are hands, monkey, sloth, flipper, pincer, mantis and bug. Monkeys have long arms, sloths extra long ones and flippers short ones. `rest` on a part is the angle it hangs at; long arms open until they clear the ground.
-- **Tails**: a small tail is alone, medium allows up to 5 and long up to 9.
+- **Tails**: a body without legs has none, and neither does one with tentacles. A small tail is alone, medium allows up to 5 and long up to 9.
 - **Elements** are not genes. `pinmonGenes.teaches` reads the paradigms of a language. `learn` sets the first element at first login, from the most recently used language for an Intern and from the main one for others, then adds one for each element with 10% of the player's code or 100 KB. Interns have room for 1 element, Juniors for 2, Mid-level for 3, Senior and Specialist for all 5. The rest wait for the next stage. None is ever lost. The first element chooses the gear earned at each stage, and the charms show them all. `combine` names every pair, for later mechanics. Object-oriented is fire, imperative is earth, functional is water, concurrent and event-driven is wind, and declarative and the rest are spirit. Elixir, Erlang, Gleam, Clojure and Scala teach wind and water. Without known paradigms a pinmon is neutral.
 - **Markings** appear only with the Polyglot badge (`languages-10`). The gene is already drawn, so earning the badge changes nothing else.
 
-`rules` in `pinmon-genes.js` lists which genes must agree. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
+`rules` in `pinmon-genes.js` lists which genes must agree, and `possible` checks that some body has them all. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
 
 1. [x] 14.1 Draw genes from a seed and build every body, with walking for each kind.
 2. [ ] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.

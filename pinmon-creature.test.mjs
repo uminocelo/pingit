@@ -77,8 +77,14 @@ test("height changes the whole body, not only the legs", () => {
   );
 });
 test("a snake's head sits on its neck, also when it moves", () => {
-  for (const height of [0, 5, 9]) {
-    const g = genes.create(player(1), { legs: 0, height });
+  for (const [height, form] of [
+    [0, "snake"],
+    [5, "snake"],
+    [9, "snake"],
+    [4, "sea snake"],
+    [6, "seahorse"],
+  ]) {
+    const g = genes.create(player(1), { form, height });
     const parts = creature.build(1, g);
     for (const time of [0, 400, 900]) {
       const angles = creature.pose(g, time, true, false);
@@ -101,8 +107,15 @@ test("bodies have the parts their genes ask for and stand on the ground", () => 
     assert.equal(count("arm[LR]"), g.arms);
     assert.equal(count("tail"), g.tails);
     assert.equal(count("wing[LR]"), g.wings === "none" ? 0 : 2);
-    assert.equal(count("flip[LR]"), /side|full/.test(g.fins) ? 2 : 0);
-    assert.equal(count("sail"), /sail|full/.test(g.fins) ? 6 : 0);
+    // Fish and seahorses always have their own fins.
+    const swims = ["fish", "shark", "whale", "seahorse"].includes(g.form);
+    const soft = ["squid", "octopus", "jellyfish"].includes(g.form);
+    const own = swims || soft;
+    assert.equal(
+      count("flip[LR]"),
+      swims || (!soft && /side|full/.test(g.fins)) ? 2 : 0,
+    );
+    assert.equal(count("sail"), !own && /sail|full/.test(g.fins) ? 6 : 0);
     assert.equal(count("scarf"), stage ? 1 : 0);
     assert.equal(count("orbit"), stage > 1 ? 1 : 0);
     assert.equal(new Set(parts.map((p) => p.name)).size, parts.length);
@@ -112,7 +125,9 @@ test("bodies have the parts their genes ask for and stand on the ground", () => 
         assert(data.every(Number.isFinite));
       }
     const note = `${id}: ${JSON.stringify(g)}`;
-    assert(Math.abs(lowest(parts, {})) < 0.03, `${lowest(parts, {})} ${note}`);
+    // Swimmers float just over the ground, and everyone else stands on it.
+    const low = lowest(parts, {});
+    assert(swims ? low > -0.03 && low < 0.3 : Math.abs(low) < 0.03, low + note);
     for (const time of [90, 260, 430, 700])
       assert(
         lowest(parts, creature.pose(g, time, true, false)) > -0.09,

@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+const { genes, creature, body } = vm.runInNewContext(
+  ["./planet.js", "./pinmon-3d.js", "./pinmon-genes.js", "./pinmon-creature.js"]
+    .map(read)
+    .join("\n") +
+    "\n({ genes: pinmonGenes, creature: pinmonCreature, body: pinmonBody })",
+);
+const player = (id, change) => ({
+  id,
+  firstLogin: 1767225600000,
+  seed: "abc",
+  ...change,
+});
+const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+function lowest(parts, angles) {
+  let low = Infinity;
+  for (const [i, m] of body.arrange(parts, identity, angles).entries()) {
+    const data = parts[i].solid;
+    for (let k = 0; k < data.length; k += 9)
+      low = Math.min(
+        low,
+        m[1] * data[k] + m[5] * data[k + 1] + m[9] * data[k + 2] + m[13],
+      );
+  }
+  return low;
+}
+const sea = genes.limits.form.slice(2);
+test("every sea form is complete and stays over the ground", () => {
+  const drawn = new Set();
+  for (const [i, form] of sea.entries())
+    for (const height of [0, 9]) {
+      const g = genes.create(player(i + 1), {
+        ...{ form, height, dna: "aquatic" },
+        build: genes.limits.build[(i + height) % 8],
+      });
+      const parts = creature.build(height ? 4 : 0, g, ["water", "fire"]);
+      const has = (name) => parts.some((p) => p.name === name);
+      assert.equal(new Set(parts.map((p) => p.name)).size, parts.length);
+      assert(!has("tail0"));
+      assert.equal(has("fluke"), ["fish", "shark", "whale"].includes(form));
+      assert.equal(has("curl"), form === "seahorse");
+      assert.equal(has("coil0"), /snake/.test(form));
+      assert.equal(
+        has("mantle"),
+        ["squid", "octopus", "jellyfish"].includes(form),
+      );
+      if (!height) drawn.add(JSON.stringify(parts));
+      for (const { solid, flat, parent } of parts) {
+        assert(parent === null || has(parent));
+        for (const data of [solid, flat]) assert(data.every(Number.isFinite));
+      }
+      for (const [time, walking, calm] of [
+        [0, false, true],
+        [300, true, false],
+        [800, true, false],
+        [1500, false, false],
+      ]) {
+        const low = lowest(parts, creature.pose(g, time, walking, calm));
+        assert(low > -0.09, `${low} ${JSON.stringify(g)}`);
+      }
+    }
+  assert.equal(drawn.size, sea.length);
+});
+test("each sea form moves in its own way", () => {
+  const moves = (form, part) => {
+    const g = genes.create(player(1), { form });
+    return [300, 500].map(
+      (time) => creature.pose(g, time, true, false)[part]?.turn,
+    );
+  };
+  // Fish bend side to side, and whales up and down.
+  const [shark] = moves("shark", "fluke"),
+    [whale] = moves("whale", "fluke");
+  assert(shark[0] === 0 && shark[1] !== 0);
+  assert(whale[0] !== 0 && whale[1] === 0);
+  for (const [form, part] of [
+    ["octopus", "shinL0"],
+    ["seahorse", "curl"],
+  ]) {
+    const [a, b] = moves(form, part);
+    assert.notDeepEqual([...a], [...b]);
+  }
+});

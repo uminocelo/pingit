@@ -81,7 +81,11 @@ const pinmonCreature = (() => {
         stage === 4 || element !== "neutral"
           ? glow
           : tint(accent, "#ffffff", 0.6),
-      ear: (kind, side) => ear(kind, side, kit),
+      // A jellyfish's bell covers the place where ears grow.
+      ear: (kind, side) =>
+        genes.form === "jellyfish"
+          ? { solid: [], flat: [] }
+          : ear(kind, side, kit),
     };
     // Small pinmons have a big head on a short body. Tall ones are longer
     // everywhere: legs, torso, neck and arms.
@@ -89,8 +93,7 @@ const pinmonCreature = (() => {
     const shape = { ...plain, ...builds[genes.build] };
     const headSize = mix(1.04, 0.84, tall),
       armSize = mix(0.88, 1.3, tall);
-    const plan =
-      genes.orientation === "vertical" ? upright : genes.legs ? level : snake;
+    const plan = plans[genes.form] ?? upright;
     const body = plan(kit, genes, { tall, shape, headSize, armSize });
 
     // The head and what grows on it.
@@ -99,18 +102,20 @@ const pinmonCreature = (() => {
     pinmonBody.addHead(kit, skull, body.head, wide);
     parts.find((made) => made.name === "head").parent = body.root;
     addHorns(kit, genes.horns, skull);
+    body.finish?.(skull);
     if (stage === 4) addCrown(kit, skull);
     resize(parts, "head", headSize);
 
     addArms(kit, genes, body, armSize, parts);
     addTails(kit, genes, body);
     if (genes.wings !== "none") addWings(kit, genes, body);
-    if (genes.fins !== "none") addFins(kit, genes, body);
+    if (genes.fins !== "none" && !body.finned) addFins(kit, genes, body);
     addBack(kit, genes, body);
     if (stage >= 1) addCollar(kit, body);
     if (stage >= 2) addCharms(kit, body, known);
     if (stage >= 3) {
       const badge = part("badge", body.chest, body.root);
+      badge.rest = body.chestTurn;
       blob(badge.solid, [0, 0, 0], [0.064, 0.06, 0.024], plate, 4, 0, 14);
       emblem(badge.solid, element, [0, -0.004, 0.026], 0.8);
     }
@@ -342,10 +347,14 @@ const pinmonCreature = (() => {
     };
   }
 
+  const swimmers = ["fish", "shark", "whale"],
+    hovering = [...swimmers, "seahorse"],
+    soft = ["squid", "octopus", "jellyfish"];
   const splays = [0, 0, 0, 0.55, 1];
   const coils = 17;
   function snake(kit, genes, { tall, shape, headSize, armSize }) {
     const { part, coat, shade } = kit;
+    const standing = genes.form === "sea snake";
     const thick = 0.13 * mix(1, shape.x, 0.7) * mix(0.94, 1.12, tall);
     // Round snakes are fat in the middle, as after a big meal, and pear ones
     // nearer the tail.
@@ -365,7 +374,16 @@ const pinmonCreature = (() => {
     };
     for (let i = 0; i < coils; i++) {
       const r = radius(i);
-      const coil = part("coil" + i, [0, r, 0.2 - i * 0.078 * shape.length]);
+      // A sea snake sits in a loop, and others lie stretched out.
+      const a = (i / coils) * Math.PI * 1.9,
+        loop = 0.21 * mix(1, shape.length, 0.5);
+      const coil = part(
+        "coil" + i,
+        standing
+          ? [Math.sin(a) * loop, r, Math.cos(a) * loop - loop]
+          : [0, r, 0.2 - i * 0.078 * shape.length],
+      );
+      if (standing) coil.rest = [0, a + Math.PI / 2, 0];
       const striped = genes.skin === "stripes" && i % 3 === 1;
       blob(
         coil.solid,
@@ -390,8 +408,11 @@ const pinmonCreature = (() => {
     // The front rises like a cobra: it leans back, then straightens, so the
     // head sits right on top of the neck.
     const pairs = genes.arms / 2;
-    const rise = mix(0.15, 0.5, tall) + Math.max(0, pairs - 1) * 0.08;
+    const rise =
+      mix(0.15, 0.5, tall) * (standing ? 1.35 : 1) +
+      Math.max(0, pairs - 1) * 0.08;
     const lift = part("lift", [0, 0, 0], "coil0");
+    if (standing) lift.rest = [0, -Math.PI / 2, 0];
     const path = (t) => [0, rise * t, -0.2 * rise * Math.sin(t * Math.PI) ** 2];
     const neck = (t) => thick * (1 + 0.12 * Math.sin(t * Math.PI));
     tube(
@@ -462,6 +483,639 @@ const pinmonCreature = (() => {
       ribbon: [0, rise - 0.03, -thick * 1.1],
     };
   }
+
+  // A flat fin that grows from a point. Along is its wide direction.
+  const fin = (out, from, way, width, along, color, tip, flat = 0.2) =>
+    tube(
+      out,
+      (t) => add(from, way, t),
+      (t) => width * (1 - t ** 2.2) ** 0.6 * (1 - t * 0.35),
+      (t) => (t > 0.74 ? tip : color),
+      flat,
+      along,
+      12,
+    );
+
+  // Fish, sharks and whales float just over the ground. The body bends at the
+  // rear and at the fluke. The fins gene makes their own fins larger.
+  function swimmer(kit, genes, { tall, shape, headSize }) {
+    const { part, coat, shade, accent, stage, glow } = kit;
+    const { form } = genes;
+    const tip = stage === 4 ? glow : accent;
+    const whale = form === "whale",
+      shark = form === "shark";
+    let [h, w, long] = {
+      fish: [0.25, 0.17, 0.56],
+      shark: [0.2, 0.19, 0.92],
+      whale: [0.31, 0.34, 0.86],
+    }[form];
+    w *= mix(1, shape.x, 0.7);
+    h *= mix(1, shape.z, 0.5);
+    long *= mix(1, shape.length, 0.6) * mix(0.88, 1.2, tall);
+    const y = h + (whale ? 0.12 : 0.2);
+    // How thick the body is along its length, and where that is.
+    const girth = (t) =>
+      (t < 0.25
+        ? mix(0.8, 1, t * 4)
+        : 1 - ((t - 0.25) / 0.75) ** (shark ? 1.25 : 1.6) * 0.86) *
+      (1 - shape.taper * (0.5 - t) * 0.6);
+    const at = (t) => 0.14 - long * t;
+    const bend = 0.58;
+    const pale = tint(coat, "#ffffff", 0.7);
+    const barrel = (out, from, to, origin) => {
+      const place = (v) => at(mix(from, to, v)) - origin;
+      tube(
+        out,
+        (v) => [0, 0, place(v)],
+        (v) => w * girth(mix(from, to, v)),
+        stripes(genes, coat, shade, 9),
+        h / w,
+        [1, 0, 0],
+        16,
+      );
+      // The belly shows under the body.
+      tube(
+        out,
+        (v) => [0, -h * 0.13 * girth(mix(from, to, v)), place(v)],
+        (v) => w * 0.94 * girth(mix(from, to, v)),
+        whale ? (v) => (Math.floor(v * 14) % 2 ? pale : light) : pale,
+        h / w,
+        [1, 0, 0],
+        whale ? 15 : 10,
+      );
+    };
+    const torso = part("torso", [0, y, 0]);
+    barrel(torso.solid, 0, bend, 0);
+    spots(
+      torso.flat,
+      genes,
+      { size: [w * 0.98, h * 0.98, long * 0.34] },
+      14,
+      shade,
+    );
+    const rear = part("rear", [0, 0, at(bend)], "torso");
+    barrel(rear.solid, bend - 0.04, 1, at(bend));
+    const fluke = part("fluke", [0, 0, at(1) - at(bend)], "rear");
+    const size = mix(0.9, 1.15, tall);
+    if (whale)
+      for (const [, side] of sides)
+        fin(
+          fluke.solid,
+          [0, 0, 0.03],
+          [side * 0.3 * size, 0.03, -0.17 * size],
+          0.1,
+          [0, 0, 1],
+          shade,
+          tip,
+          0.26,
+        );
+    else
+      for (const [up, back] of shark
+        ? [
+            [0.34, -0.26],
+            [-0.17, -0.15],
+          ]
+        : [
+            [0.23, -0.21],
+            [-0.23, -0.21],
+          ])
+        fin(
+          fluke.solid,
+          [0, 0, 0.03],
+          [0, up * size, back * size],
+          shark ? 0.085 : 0.12,
+          [0, 0, 1],
+          shade,
+          tip,
+        );
+    // The fin on the back, and one at each side.
+    const top = ["sail", "full"].includes(genes.fins) ? 1.35 : 1,
+      wide = ["side", "full"].includes(genes.fins) ? 1.35 : 1;
+    const dorsal = part("dorsal", [0, h * 0.86, at(0.32)], "torso");
+    if (form === "fish")
+      for (let i = 0; i < 4; i++)
+        fin(
+          dorsal.solid,
+          [0, -i * 0.012, 0.08 - i * 0.075],
+          [0, (0.19 - i * 0.03) * top, -0.09],
+          0.062,
+          [0, 0, 1],
+          shade,
+          tip,
+        );
+    else
+      fin(
+        dorsal.solid,
+        [0, 0, 0],
+        scale([0, whale ? 0.1 : 0.27, whale ? -0.1 : -0.13], top),
+        whale ? 0.075 : 0.13,
+        [0, 0, 1],
+        shade,
+        tip,
+      );
+    for (const [end, side] of sides)
+      fin(
+        part("flip" + end, [side * w * 0.8, -h * 0.4, at(0.22)], "torso").solid,
+        [0, 0, 0],
+        scale(
+          shark ? [side * 0.3, -0.06, -0.17] : [side * 0.22, -0.05, -0.14],
+          wide,
+        ),
+        shark ? 0.1 : 0.085,
+        [0, 0, 1],
+        shade,
+        tip,
+        0.22,
+      );
+    if (shark)
+      for (const [, side] of sides)
+        for (let i = 0; i < 3; i++) {
+          const t = 0.2 + i * 0.045;
+          tube(
+            torso.flat,
+            (v) => {
+              const a = mix(-0.5, 0.45, v);
+              return [
+                side * w * girth(t) * Math.cos(a) * 1.005,
+                h * girth(t) * Math.sin(a),
+                at(t),
+              ];
+            },
+            (v) => 0.009 * Math.sin(Math.PI * (0.1 + v * 0.8)),
+            tint(shade, "#191835", 0.55),
+            1,
+            [0, 0, 1],
+            8,
+          );
+        }
+    // A little fountain.
+    if (whale)
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2,
+          spout = (t) => [
+            Math.cos(a) * 0.12 * t,
+            h * 0.94 + 0.24 * Math.sin(t * 2.3),
+            at(0.36) + 0.12 + Math.sin(a) * 0.12 * t,
+          ];
+        tube(
+          torso.solid,
+          spout,
+          (t) => 0.016 + 0.014 * t * (1 - t ** 8),
+          (t) => (t > 0.7 ? light : "#8fdcff"),
+          1,
+          [0, 0, 1],
+          10,
+        );
+      }
+    const front = girth(0.02);
+    return {
+      finned: true,
+      root: "torso",
+      rootHeight: y,
+      head: [0, 0.02, 0.14 + 0.13 * headSize],
+      neck: [0, 0, 0.1],
+      // The neck points forward, so what goes around it turns too.
+      neckTurn: [Math.PI / 2, 0, 0],
+      // Charms circle the body, so they never cross the face.
+      orbit: [0, 0.62 - y, at(0.34)],
+      orbitTurn: [-Math.PI / 2, 0, 0],
+      collar: [w * front + 0.015, h * front + 0.015],
+      arm: (i) => [w * 0.92, -h * 0.1, at(0.12 + i * 0.16)],
+      wing: [0.05, h * 0.8, at(0.3)],
+      flank: [w * 0.9, 0, at(0.3)],
+      chest: [w * girth(0.4) + 0.004, 0.02, at(0.4)],
+      chestTurn: [0, 1.42, 0],
+      spine: (t) => {
+        const k = mix(0.16, 0.56, t);
+        return { at: [0, h * girth(k) * 0.97, at(k)], out: unit([0, 1, -0.4]) };
+      },
+      shell: {
+        at: [0, h * 0.4, at(0.34)],
+        size: [w * 1.06, h * 0.78, long * 0.26],
+      },
+      ribbon: [0, h * 0.82, 0.02],
+    };
+  }
+
+  // A seahorse stands in the water, with its body ending in a curl.
+  function seahorse(kit, genes, { tall, shape, headSize, armSize }) {
+    const { part, coat, shade, accent, stage, glow } = kit;
+    const tip = stage === 4 ? glow : accent;
+    const top = mix(0.6, 0.92, tall),
+      low = 0.26;
+    const thick = mix(1, shape.x, 0.7);
+    const path = (t) => [
+      0,
+      mix(top, low, t),
+      0.09 * Math.sin(t * Math.PI) - 0.03 * t,
+    ];
+    const radius = (t) =>
+      thick *
+      (0.088 +
+        0.085 * Math.exp(-(((t - 0.4 - shape.taper * 0.3) * 3.4) ** 2)) -
+        0.02 * t);
+    const torso = part("torso", [0, 0, 0]);
+    // Rings of bony plates.
+    tube(
+      torso.solid,
+      path,
+      (t) => radius(t) * (1 + 0.05 * Math.cos(t * 70)),
+      genes.skin === "stripes"
+        ? (t) => (Math.floor(t * 9) % 2 ? shade : coat)
+        : coat,
+      1.08,
+      [1, 0, 0],
+      44,
+    );
+    for (let i = 0; i < 7; i++) {
+      const t = 0.12 + i * 0.115,
+        p = path(t);
+      blob(
+        torso.flat,
+        [0, p[1], p[2] + radius(t) * 0.76],
+        [radius(t) * 0.62, 0.026, radius(t) * 0.4],
+        tint(coat, "#ffffff", 0.6),
+        2.4,
+        0,
+        12,
+      );
+      if (genes.skin === "spots" && i % 2)
+        for (const [, side] of sides)
+          blob(
+            torso.flat,
+            [side * radius(t) * 0.9, p[1], p[2]],
+            [0.02, 0.03, 0.03],
+            shade,
+            2,
+            0,
+            10,
+          );
+    }
+    const curl = part("curl", path(1), "torso");
+    const end = radius(1);
+    tube(
+      curl.solid,
+      (t) => {
+        const a = t * 8.6,
+          r = 0.105 * (1 - t * 0.78);
+        return [0, -Math.sin(a) * r, 0.105 - Math.cos(a) * r];
+      },
+      (t) => mix(end, 0.014, t ** 0.7),
+      (t) => (t > 0.8 ? tip : Math.floor(t * 16) % 2 ? shade : coat),
+      1,
+      [1, 0, 0],
+      40,
+    );
+    const back = (t) => add(path(t), [0, 0, -radius(t) * 0.9]);
+    const big = ["sail", "full"].includes(genes.fins) ? 1.4 : 1;
+    const dorsal = part("dorsal", back(0.45), "torso");
+    for (let i = 0; i < 4; i++)
+      fin(
+        dorsal.solid,
+        [0, 0.075 - i * 0.05, 0.01],
+        scale([0, 0.05 - i * 0.03, -0.17], big),
+        0.05,
+        [0, 1, 0],
+        shade,
+        tip,
+      );
+    const wide = ["side", "full"].includes(genes.fins) ? 1.5 : 1;
+    for (const [name, side] of sides)
+      fin(
+        part(
+          "flip" + name,
+          add(path(0.1), [side * radius(0.1) * 0.8, 0, -0.02]),
+          "torso",
+        ).solid,
+        [0, 0, 0],
+        scale([side * 0.12, 0.05, -0.07], wide),
+        0.05,
+        [0, 1, 0],
+        shade,
+        tip,
+      );
+    const pairs = genes.arms / 2,
+      step = Math.min(0.1, (top - low - 0.18) / Math.max(1, pairs));
+    return {
+      finned: true,
+      root: "torso",
+      head: [0, top + 0.18 * headSize, 0.04],
+      neck: [0, top - 0.02, 0.01],
+      collar: [0.13 * thick, 0.13 * thick],
+      arm: (i) => {
+        const y = top - 0.09 - i * step,
+          t = (top - y) / (top - low);
+        return [radius(t) * 0.92, y, path(t)[2]];
+      },
+      wing: back(0.2),
+      flank: path(0.4),
+      chest: add(path(0.36), [0, 0, radius(0.36) * 1.12]),
+      spine: (t) => ({ at: back(0.12 + t * 0.75), out: unit([0, 0.25, -1]) }),
+      shell: {
+        at: add(path(0.42), [0, 0, -radius(0.42) * 0.75]),
+        size: [radius(0.42) * 1.05, 0.17, 0.1],
+      },
+      ribbon: [0, top - 0.02, -0.13 * thick],
+      // A long snout under the visor.
+      finish: () =>
+        tube(
+          part("snout", [0, -0.16, 0.2], "head").solid,
+          (t) => [0, -0.03 * t, 0.17 * t],
+          (t) => 0.052 - 0.022 * Math.sin(t * Math.PI) - 0.012 * t,
+          (t) => (t > 0.8 ? shade : coat),
+          1,
+          [1, 0, 0],
+          10,
+        ),
+    };
+  }
+
+  // Squids, octopuses and jellyfish stand on tentacles around a small body.
+  function tentacled(kit, genes, { tall, shape, headSize, armSize }) {
+    const { part, coat, shade, accent, pale, stage, glow } = kit;
+    const tip = stage === 4 ? glow : accent;
+    const { form } = genes;
+    const octopus = form === "octopus",
+      jelly = form === "jellyfish";
+    const hip = octopus ? mix(0.13, 0.24, tall) : mix(0.2, 0.42, tall);
+    const wide = mix(1, shape.x, 0.7);
+    const waist = [
+      0.165 * wide,
+      mix(0.1, 0.17, tall) * mix(1, shape.y, 0.8),
+      0.155 * mix(1, shape.z, 0.7),
+    ];
+    const middle = hip + waist[1] * 0.7;
+    const torso = part("torso", [0, middle, 0]);
+    blob(
+      torso.solid,
+      [0, 0, 0],
+      waist,
+      stripes(genes, coat, shade, 9),
+      2.2,
+      octopus ? 0.2 : 0,
+      22,
+    );
+    spots(
+      torso.flat,
+      genes,
+      { size: waist, taper: octopus ? 0.2 : 0, power: 2.2 },
+      12,
+      shade,
+    );
+    // Webbing between an octopus's tentacles.
+    if (octopus)
+      blob(
+        torso.solid,
+        [0, hip - middle, 0],
+        [waist[0] * 1.35, 0.055, waist[2] * 1.35],
+        shade,
+        2,
+        0,
+        22,
+      );
+    const pairs = genes.legs / 2;
+    for (let i = 0; i < pairs; i++) {
+      const a = (Math.PI * (i + 0.5)) / pairs;
+      for (const [end, side] of sides) {
+        const out = [side * Math.sin(a), 0, Math.cos(a)];
+        const across = [-out[2], 0, out[0]];
+        const from = [out[0] * waist[0] * 0.72, hip, out[2] * waist[2] * 0.72];
+        const thick =
+          (octopus ? 0.056 : jelly ? 0.026 : 0.042) * mix(0.9, 1.2, tall);
+        // Octopus tentacles spread on the ground. The others hang down.
+        const reach = octopus ? 0.15 : 0.035;
+        const sole = thick * (octopus ? 0.62 : 0.3);
+        const drop = octopus ? hip - sole : hip * 0.52;
+        const wave = (t) =>
+          octopus ? 0 : 0.022 * Math.sin(t * Math.PI * 2 + i);
+        const leg = part("leg" + end + i, from);
+        blob(leg.solid, [0, 0, 0], [thick, thick, thick], coat, 2, 0, 10);
+        tube(
+          leg.solid,
+          (t) =>
+            add(
+              add(
+                [0, -drop * (octopus ? Math.sin((t * Math.PI) / 2) : t), 0],
+                out,
+                reach * t ** 1.4,
+              ),
+              across,
+              wave(t),
+            ),
+          (t) => thick * (1 - t * 0.35),
+          coat,
+          1,
+          across,
+          10,
+        );
+        const knee = add(add([0, -drop, 0], out, reach), across, wave(1));
+        const shin = part("shin" + end + i, knee, "leg" + end + i);
+        const lower = octopus
+          ? (t) =>
+              add(
+                [0, 0.13 * Math.max(0, t - 0.45) ** 1.4, 0],
+                add(
+                  scale(out, 0.23 * Math.sin(t * 2)),
+                  across,
+                  0.07 * t * t * side,
+                ),
+              )
+          : (t) =>
+              add(
+                add(
+                  [0, -(hip - drop - thick * 0.35) * t, 0],
+                  out,
+                  0.05 * t * t,
+                ),
+                across,
+                0.026 * Math.sin(t * Math.PI * 2),
+              );
+        blob(
+          shin.solid,
+          [0, 0, 0],
+          scale([1, 1, 1], thick * 0.65),
+          coat,
+          2,
+          0,
+          8,
+        );
+        tube(
+          shin.solid,
+          lower,
+          (t) => thick * 0.65 * (1 - t * 0.8) * (1 - t ** 8) ** 0.5,
+          (t) => (t > 0.72 ? tip : coat),
+          1,
+          across,
+          14,
+        );
+        // Suckers, where they can be seen.
+        if (!jelly)
+          for (let k = 0; k < 4; k++) {
+            const t = 0.12 + k * 0.17;
+            const p = octopus
+              ? add(lower(t), [0, thick * 0.42 * (1 - t * 0.7), 0])
+              : add(lower(t), out, thick * 0.5 * (1 - t * 0.6));
+            blob(
+              shin.solid,
+              p,
+              scale([1, 1, 1], thick * 0.3 * (1 - t * 0.5)),
+              pale,
+              2,
+              0,
+              6,
+            );
+          }
+      }
+    }
+    // Two soft ribbons hang inside a jellyfish.
+    if (jelly)
+      for (const [end, side] of sides)
+        tube(
+          part("frill" + end, [side * 0.045, hip, 0.02]).solid,
+          (t) => [
+            side * 0.03 * Math.sin(t * 9),
+            -hip * 0.8 * t,
+            0.03 * Math.sin(t * 7),
+          ],
+          (t) => 0.045 * (1 - t * 0.6) * (1 - t ** 8) ** 0.5,
+          pale,
+          0.4,
+          [1, 0, 0],
+          18,
+        );
+    const neck = middle + waist[1] * 0.72;
+    const count = genes.arms / 2,
+      top = neck - 0.045;
+    const step =
+      Math.max(0, Math.min((count - 1) * 0.08, top - 0.17 * armSize)) /
+      Math.max(1, count - 1);
+    return {
+      finned: true,
+      root: null,
+      head: [0, neck + 0.19 * headSize, 0],
+      neck: [0, neck, 0],
+      collar: [0.17 * mix(1, shape.x, 0.4), 0.16],
+      arm: (i) => [waist[0] * 0.92, top - i * step, 0.02 - i * 0.02],
+      wing: [0.06, neck - 0.05, -waist[2] * 0.8],
+      flank: [waist[0] * 0.9, middle, 0],
+      chest: [0, middle - 0.01, waist[2] + 0.01],
+      ribbon: [0, neck, -0.17],
+      finish: (skull) => {
+        const hood = part("mantle", [0, 0, 0], "head");
+        const large = ["sail", "full"].includes(genes.fins) ? 1.2 : 1,
+          broad = ["side", "full"].includes(genes.fins) ? 1.35 : 1;
+        if (octopus) {
+          // The big soft head behind the face, with small ear fins.
+          blob(
+            hood.solid,
+            [0, 0.07, -0.25],
+            [skull[0] * 0.98, 0.28 * large, 0.27],
+            stripes(genes, coat, shade, 9),
+            2,
+            -0.08,
+            24,
+          );
+          for (const [, side] of sides)
+            fin(
+              hood.solid,
+              [side * skull[0] * 0.88, 0.1, -0.28],
+              scale([side * 0.15, 0.07, -0.08], broad),
+              0.07,
+              [0, 1, 0],
+              shade,
+              tip,
+              0.25,
+            );
+        } else if (jelly) {
+          // A bell over the head, with a frill around the edge.
+          const r = [skull[0] * 1.34 * broad ** 0.4, 0.29 * large, 0.38];
+          surface(
+            hood.solid,
+            (u, v) => {
+              const a = u * Math.PI * 2,
+                b = v * Math.PI * 0.52;
+              return [
+                Math.cos(a) * Math.sin(b) * r[0],
+                0.13 + Math.cos(b) * r[1],
+                Math.sin(a) * Math.sin(b) * r[2] - 0.02,
+              ];
+            },
+            32,
+            12,
+            (v) =>
+              genes.skin === "stripes" && Math.floor(v * 6) % 2
+                ? shade
+                : v > 0.82
+                  ? shade
+                  : tint(coat, "#ffffff", 0.35),
+            [0, 0.05, -0.02],
+          );
+          surface(
+            hood.flat,
+            (u, v) => {
+              const a = u * Math.PI * 2;
+              return [
+                Math.cos(a) * r[0] * v,
+                0.125 + 0.1 * (1 - v * v),
+                Math.sin(a) * r[2] * v - 0.02,
+              ];
+            },
+            28,
+            4,
+            shade,
+            [0, 1, 0],
+          );
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * Math.PI * 2;
+            blob(
+              hood.solid,
+              [Math.cos(a) * r[0], 0.12, Math.sin(a) * r[2] - 0.02],
+              [0.052, 0.034, 0.05],
+              i % 2 ? tip : tint(coat, "#ffffff", 0.35),
+              2,
+              0,
+              8,
+            );
+          }
+        } else {
+          // A squid's pointed mantle, with a fin on each side of the tip.
+          const path = (t) => [0, 0.02 + 0.56 * t, -0.03 - 0.4 * t];
+          tube(
+            hood.solid,
+            path,
+            (t) => 0.215 * (1 - t ** 2) ** 0.7,
+            stripes(genes, coat, shade, 9),
+            0.95,
+            [1, 0, 0],
+            20,
+          );
+          for (const [, side] of sides)
+            fin(
+              hood.solid,
+              path(0.7),
+              scale([side * 0.27, 0.05, -0.07], broad * large ** 0.5),
+              0.13,
+              [0, 0.81, -0.58],
+              shade,
+              tip,
+              0.18,
+            );
+        }
+      },
+    };
+  }
+  const plans = {
+    walker: level,
+    snake,
+    "sea snake": snake,
+    fish: swimmer,
+    shark: swimmer,
+    whale: swimmer,
+    seahorse,
+    squid: tentacled,
+    octopus: tentacled,
+    jellyfish: tentacled,
+  };
 
   // One pair of legs. Splayed legs rise to a knee and reach out sideways.
   function addLegs(kit, genes, i, { hip, thick, splay, fan = 0 }) {
@@ -1528,6 +2182,7 @@ const pinmonCreature = (() => {
   function addCollar(kit, body) {
     const { part, stage, element, main, dark, glow } = kit;
     const collar = part("scarf", body.neck, body.root);
+    collar.rest = body.neckTurn;
     const [rx, rz] = body.collar;
     const around = (n, each) => {
       for (let i = 0; i < n; i++) {
@@ -1604,11 +2259,13 @@ const pinmonCreature = (() => {
   // Stage 2: charms that circle the pinmon, with every element it knows.
   function addCharms({ part }, body, known) {
     const count = [0, 3, 4][known.length] ?? known.length;
-    const orbit = part("orbit", add(body.neck, [0, -0.06, 0]), body.root);
+    const at = body.orbit ?? add(body.neck, [0, -0.06, 0]);
+    const orbit = part("orbit", at, body.root);
+    orbit.rest = body.orbitTurn;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + 0.5;
-      const at = [Math.cos(a) * 0.5, ((i % 3) - 1) * 0.07, Math.sin(a) * 0.5];
-      emblem(orbit.solid, known[i % known.length], at, 1.15);
+      const spot = [Math.cos(a) * 0.5, ((i % 3) - 1) * 0.07, Math.sin(a) * 0.5];
+      emblem(orbit.solid, known[i % known.length], spot, 1.15);
     }
   }
 
@@ -1685,6 +2342,7 @@ const pinmonCreature = (() => {
     const pairs = genes.legs / 2,
       upright = genes.orientation === "vertical";
     const splay = upright ? 0 : splays[pairs];
+    const tentacles = soft.includes(genes.form);
     if (walking) {
       const lift = genes.legs === 2 ? 0.05 : 0.016;
       angles.root = genes.legs
@@ -1699,7 +2357,7 @@ const pinmonCreature = (() => {
         : {};
       const reach = (genes.legs === 2 ? 0.7 : 0.5) * (1 - genes.height * 0.025);
       for (let i = 0; i < pairs; i++)
-        for (const [end, side] of sides) {
+        for (const [end, side] of tentacles ? [] : sides) {
           // Neighbours alternate, so some feet are always on the ground.
           const phase = w + (side > 0 !== !!(i % 2) ? Math.PI : 0);
           const up = Math.max(0, -Math.cos(phase));
@@ -1757,13 +2415,56 @@ const pinmonCreature = (() => {
     angles.flipL = { turn: [0, 0, s(t * (walking ? 8 : 2)) * 0.22] };
     angles.flipR = { turn: [0, 0, -s(t * (walking ? 8 : 2)) * 0.22] };
     angles.orbit = { turn: [0, t * 0.8, 0], move: [0, s(t * 1.5) * 0.02, 0] };
+    if (tentacles) {
+      angles.root = {
+        move: [0, walking ? Math.abs(s(w * 0.5)) * 0.05 : 0, 0],
+        turn: [walking ? 0.06 : 0, 0, 0],
+      };
+      for (let i = 0; i < pairs; i++)
+        for (const [end, side] of sides) {
+          // Each tentacle follows the one before it.
+          const wave = walking ? t * 7 : t * 1.4;
+          const phase = wave - i * 1.1 + (side > 0 ? Math.PI : 0);
+          const big = walking ? 1 : 0.4;
+          angles["leg" + end + i] = { turn: [0, s(phase) * 0.28 * big, 0] };
+          angles["shin" + end + i] = {
+            turn: [0, s(phase - 0.9) * 0.4 * big, 0],
+          };
+        }
+      for (const [end, side] of sides)
+        angles["frill" + end] = {
+          turn: [s(t * 2) * 0.1, side * s(t) * 0.3, 0],
+        };
+      // A jellyfish swims by closing its bell.
+      if (genes.form === "jellyfish") {
+        const pulse = s(t * (walking ? 6 : 2)) * 0.045;
+        angles.mantle = { size: [1 + pulse, 1 - pulse, 1 + pulse] };
+      }
+    }
+    if (hovering.includes(genes.form)) {
+      const beat = t * (walking ? 7 : 2),
+        big = walking ? 0.34 : 0.14;
+      angles.torso = {
+        move: [0, s(t * 1.7) * 0.025 + (walking ? 0.03 : 0), 0],
+        turn: [0, walking ? s(beat + 1) * 0.07 : 0, 0],
+      };
+      // Whales beat their flukes up and down, and fish side to side.
+      const sway = (k) =>
+        genes.form === "whale" ? [k * 0.8, 0, 0] : [0, k, 0];
+      angles.rear = { turn: sway(s(beat) * big) };
+      angles.fluke = { turn: sway(s(beat - 0.9) * big * 1.3) };
+      angles.curl = { turn: [s(t * 1.6) * 0.14, 0, 0] };
+      if (genes.form === "seahorse")
+        angles.dorsal = { turn: [0, s(t * 16) * 0.16, 0] };
+    }
     // A snake moves by passing a wave along its body.
-    if (!genes.legs)
+    if (/snake/.test(genes.form))
       for (let i = 0; i < coils; i++)
         angles["coil" + i] = {
           move: [
             s((walking ? t * 6 : t * 0.8) - i * 0.62) *
-              Math.min(0.13, 0.012 + i * 0.022),
+              Math.min(0.13, 0.012 + i * 0.022) *
+              (genes.form === "snake" ? 1 : 0.12),
             0,
             0,
           ],
