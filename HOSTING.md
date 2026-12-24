@@ -33,6 +33,8 @@ on localhost first and load it at the link. It brings pinmon's evolved form too.
 
 **Who can join.** Anyone with the link, so share it privately and stop sharing
 when you are done. Visitors reach only Pingit, not the rest of your computer.
+The free plan's warning page also shows visitors your public IP address, which
+reveals your internet provider and rough location. Paid plans remove the page.
 Nicknames are not protected by a password. Nothing important is stored
 under them, but two friends should not pick the same one.
 
