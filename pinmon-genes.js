@@ -215,7 +215,7 @@ const pinmonGenes = (() => {
   // whichever comes first.
   const enough = { share: 0.1, bytes: 100000 };
   // How many elements fit at each stage, from Intern to Specialist.
-  const room = [2, 2, 3, 5, 5];
+  const room = [1, 2, 3, 5, 5];
   // Adds what the languages teach to the elements a pinmon already has, the
   // strongest first, while its stage has room. The first element stays first,
   // and none is ever lost.
@@ -234,8 +234,15 @@ const pinmonGenes = (() => {
         (e) => taught[e] >= enough.bytes || taught[e] >= total * enough.share,
       )
       .sort(most(taught));
-    // Any amount of code is enough for the first element.
-    const first = Object.keys(main).sort(most(main)).slice(0, 1);
+    // Any amount of code is enough for the first element. An Intern gets it
+    // from the language used most recently, and others from the largest.
+    const [recent] = languages
+      .filter((l) => l.bytes > 0 && teaches(l).length)
+      .sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0) || b.bytes - a.bytes);
+    const first =
+      stage === 0 && recent?.usedAt
+        ? teaches(recent).slice(0, 1)
+        : Object.keys(main).sort(most(main)).slice(0, 1);
     const all = new Set([...known, ...(known.length ? [] : first), ...learned]);
     return [...all].slice(0, Math.max(known.length, room[stage]));
   }

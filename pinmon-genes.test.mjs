@@ -95,7 +95,7 @@ test("fixed genes are kept, and the others make room for them", () => {
 const rank = createLanguageRanker(
   JSON.parse(read("./evolution/languages.json")),
 );
-const learn = (bytes, known, stage) => [
+const learn = (bytes, known, stage = 1) => [
   ...genes.learn(rank(bytes), known, stage),
 ];
 test("languages teach the element of their paradigms", () => {
@@ -138,7 +138,7 @@ test("an element needs a tenth of the code or 100 KB", () => {
 test("the stage limits how many elements fit", () => {
   const all = { Java: 500, C: 400, Haskell: 300, JavaScript: 200, SQL: 190 };
   const order = ["fire", "earth", "water", "wind", "spirit"];
-  for (const [stage, count] of [2, 2, 3, 5, 5].entries())
+  for (const [stage, count] of [1, 2, 3, 5, 5].entries())
     assert.deepEqual(learn(all, [], stage), order.slice(0, count));
   // Evolving makes room for the elements that were waiting.
   assert.deepEqual(learn(all, ["water", "spirit"], 1), ["water", "spirit"]);
@@ -147,6 +147,30 @@ test("the stage limits how many elements fit", () => {
   ]);
   // A lower stage never takes an element away.
   assert.deepEqual(learn(all, order, 0), order);
+});
+test("an Intern starts with the most recent language", () => {
+  const code = (stage, days, known) => [
+    ...genes.learn(
+      rank({ Java: 9000, Haskell: 50, HTML: 10 }).map((language) => ({
+        ...language,
+        usedAt: days[language.name],
+      })),
+      known,
+      stage,
+    ),
+  ];
+  const haskell = { Java: 1, Haskell: 2, HTML: 3 };
+  // HTML is newer, but it teaches no element.
+  assert.deepEqual(code(0, haskell), ["water"]);
+  assert.deepEqual(code(0, { ...haskell, Java: 4 }), ["fire"]);
+  // Languages from the same day, or without a date, compare by size.
+  assert.deepEqual(code(0, { Java: 2, Haskell: 2 }), ["fire"]);
+  assert.deepEqual(code(0, {}), ["fire"]);
+  // From Junior on, the largest language comes first.
+  assert.deepEqual(code(1, haskell), ["fire"]);
+  // An Intern keeps the first element, and a Junior adds the next.
+  assert.deepEqual(code(0, { ...haskell, Java: 4 }, ["water"]), ["water"]);
+  assert.deepEqual(code(1, haskell, ["water"]), ["water", "fire"]);
 });
 test("every pair of elements has its own name", () => {
   const five = genes.elements.slice(1);

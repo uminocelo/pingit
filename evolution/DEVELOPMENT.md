@@ -134,7 +134,7 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 - **DNA** comes from the first login and the seed only: terrestrial, aquatic, aerial or amphibious. It limits the other genes. Aerial pinmons always have wings and nobody else does. Aquatic ones always have fins and webbed feet; amphibious ones may.
 - **Body**: upright (2 or 4 legs) or horizontal (0, 2, 4, 6 or 8; none is a snake), up to 6 arms, and eight builds. Legs and arms come in pairs. Height (0 to 9) changes the size and proportions of the whole body.
 - **Tails**: a small tail is alone, medium allows up to 5 and long up to 9.
-- **Elements** are not genes. `pinmonGenes.teaches` reads the paradigms of a language. `learn` sets the first element from the main language at first login, then adds one for each element with 10% of the player's code or 100 KB. Interns and Juniors have room for 2 elements, Mid-level for 3, Senior and Specialist for all 5. The rest wait for the next stage. None is ever lost. The first element chooses the gear earned at each stage, and the charms show them all. `combine` names every pair, for later mechanics. Object-oriented is fire, imperative is earth, functional is water, concurrent and event-driven is wind, and declarative and the rest are spirit. Elixir, Erlang, Gleam, Clojure and Scala teach wind and water. Without known paradigms a pinmon is neutral.
+- **Elements** are not genes. `pinmonGenes.teaches` reads the paradigms of a language. `learn` sets the first element at first login, from the most recently used language for an Intern and from the main one for others, then adds one for each element with 10% of the player's code or 100 KB. Interns have room for 1 element, Juniors for 2, Mid-level for 3, Senior and Specialist for all 5. The rest wait for the next stage. None is ever lost. The first element chooses the gear earned at each stage, and the charms show them all. `combine` names every pair, for later mechanics. Object-oriented is fire, imperative is earth, functional is water, concurrent and event-driven is wind, and declarative and the rest are spirit. Elixir, Erlang, Gleam, Clojure and Scala teach wind and water. Without known paradigms a pinmon is neutral.
 - **Markings** appear only with the Polyglot badge (`languages-10`). The gene is already drawn, so earning the badge changes nothing else.
 
 `rules` in `pinmon-genes.js` lists which genes must agree. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
@@ -143,7 +143,7 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 2. [ ] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.
 3. [ ] 14.3 Decide what happens to pinmons that already exist, and how menus, games and Memory Cards show new bodies.
 4. [ ] 14.4 Save the seed and first login with the profile, and switch players to recipe 2.
-5. [ ] 14.5 Elements that grow. The rule and the look are ready in the generator. Still to do: save the list with the profile, and design mechanics that give different skills, not stronger ones.
+5. [ ] 14.5 Elements that grow. The rule and the look are ready in the generator. Still to do: save the list with the profile, date each language by the last push of its repositories, and design mechanics that give different skills, not stronger ones.
 
 ## Ideas for more games
 
