@@ -350,6 +350,10 @@ to Maxi and pick a stop to be guided there.
 browser cannot draw 3D. Reduced motion skips walking and hopping animations
 when Maxi guides you. `planet.js` draws everything with WebGL and no library.
 
+`pinmon-3d.js` gives pinmon a jointed 3D body with the same stages, colors and
+genes as the pixel art in `sprite.js`. Change both files when you add a gene or a
+stage. The paws, tail and markings on the back exist only in 3D.
+
 The regions overlap. Functional, Systems, Concurrent and Object-oriented match
 the catalog’s type and paradigm tags. Historical includes known creation dates
 before 1980. **All languages** includes every destination, even when the catalog

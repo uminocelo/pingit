@@ -162,9 +162,7 @@ function showPlanet() {
       if (spot) planet.travel(spot);
     };
   }
-  planet.dress(
-    pinmonArt.draw(currentStage, snapshot?.genetics, snapshot?.traits),
-  );
+  planet.dress(currentStage, snapshot?.genetics);
   planetScreen = element("div", "");
   planetScreen.className = "planet";
   planetScreen.append(planetView);

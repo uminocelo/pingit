@@ -123,7 +123,8 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 
 1. [x] 13.1 Walk pinmon around a 3D planet with six region stops, using keyboard, touch or controller. Keep the list for browsers without WebGL.
 2. [x] 13.2 Meet Maxi, who introduces the planet and guides pinmon to a stop.
-3. [ ] 13.3 Adjust the look, speed and Maxi's lines after the owner has played it.
+3. [x] 13.3 Give pinmon a jointed 3D body for every stage and gene, with walking and resting motion.
+4. [ ] 13.4 Adjust the look, speed and Maxi's lines after the owner has played it.
 
 ## Ideas for more games
 

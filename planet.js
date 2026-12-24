@@ -373,94 +373,6 @@ function planetScenery() {
   }
   return { data, trees };
 }
-// Turns the pixel art into a solid figure, one block per pixel.
-function planetPinmon(grid) {
-  const shapes = planetShapes();
-  const size = 0.0068,
-    depth = size * 4.5;
-  const rows = grid.map((row) => Array.from({ length: 48 }, (_, x) => row[x]));
-  const hex = (color) =>
-    color.length === 4
-      ? "#" + [...color.slice(1)].map((c) => c + c).join("")
-      : color;
-  const count = new Map();
-  for (const color of rows.flat())
-    if (color && color !== "#191835")
-      count.set(color, (count.get(color) || 0) + 1);
-  const coat = [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "#29dabd";
-  const has = (x, y) => !!rows[y]?.[x];
-  for (let y = 0; y < 48; y++)
-    for (let x = 0; x < 48; x++) {
-      if (!has(x, y)) continue;
-      const sides = [
-        has(x - 1, y),
-        has(x + 1, y),
-        has(x, y - 1),
-        has(x, y + 1),
-      ];
-      const color = shapes.rgb(hex(rows[y][x]));
-      // The face is only on the front.
-      const back = sides.every(Boolean) ? shapes.rgb(hex(coat)) : color;
-      const l = (x - 24) * size,
-        r = l + size,
-        b = (41 - y) * size,
-        t = b + size,
-        c = [(l + r) / 2, (b + t) / 2, 0];
-      shapes.quad(
-        [l, b, depth],
-        [r, b, depth],
-        [r, t, depth],
-        [l, t, depth],
-        color,
-        c,
-      );
-      shapes.quad(
-        [l, b, -depth],
-        [r, b, -depth],
-        [r, t, -depth],
-        [l, t, -depth],
-        back,
-        c,
-      );
-      if (!sides[0])
-        shapes.quad(
-          [l, b, -depth],
-          [l, b, depth],
-          [l, t, depth],
-          [l, t, -depth],
-          color,
-          c,
-        );
-      if (!sides[1])
-        shapes.quad(
-          [r, b, -depth],
-          [r, b, depth],
-          [r, t, depth],
-          [r, t, -depth],
-          color,
-          c,
-        );
-      if (!sides[2])
-        shapes.quad(
-          [l, t, -depth],
-          [r, t, -depth],
-          [r, t, depth],
-          [l, t, depth],
-          color,
-          c,
-        );
-      if (!sides[3])
-        shapes.quad(
-          [l, b, -depth],
-          [r, b, -depth],
-          [r, b, depth],
-          [l, b, depth],
-          color,
-          c,
-        );
-    }
-  return shapes.data;
-}
 // Maxi, a round firefly with a lantern tail, a scarf and an explorer's hat.
 function planetMaxi() {
   const { data, ball, column, box } = planetShapes();
@@ -497,26 +409,25 @@ function planetMaxi() {
     );
   return { body: data, wings: wings.data };
 }
-function createPlanet(canvas, onFrame) {
-  const { add, scale, dot, cross, unit, turn, along, angle, multiply, place } =
-    planetMath;
+// Compiles the shaders and draws colored meshes.
+function planetPainter(canvas) {
   const gl = canvas.getContext("webgl", { antialias: true });
   if (!gl) return null;
   const program = gl.createProgram();
   for (const [type, source] of [
     [
       gl.VERTEX_SHADER,
-      `attribute vec3 position,normal,color; uniform mat4 view,model; uniform vec3 eye;
+      `attribute vec3 position,normal,color; uniform mat4 view,model; uniform vec3 eye; uniform float edge;
       varying vec3 n,c; varying float far;
-      void main(){ vec4 p=model*vec4(position,1.); gl_Position=view*p;
+      void main(){ vec4 p=model*vec4(position+normal*edge,1.); gl_Position=view*p;
       n=mat3(model[0].xyz,model[1].xyz,model[2].xyz)*normal; c=color; far=distance(p.xyz,eye); }`,
     ],
     [
       gl.FRAGMENT_SHADER,
-      `precision mediump float; varying vec3 n,c; varying float far; uniform vec3 sun; uniform float glow;
+      `precision mediump float; varying vec3 n,c; varying float far; uniform vec3 sun; uniform float glow,ink;
       void main(){ float l=max(dot(normalize(n),sun),0.);
       vec3 lit=c*(.66+.46*l)+vec3(.05,.02,.05)*(1.-l);
-      gl_FragColor=vec4(mix(lit,vec3(1.,.78,.86),clamp((far-1.8)*.25,0.,.3))+c*glow,1.); }`,
+      gl_FragColor=vec4(mix(lit,vec3(1.,.78,.86),clamp((far-1.8)*.25,0.,.3))+c*glow,1.); if(ink>0.) gl_FragColor=vec4(.098,.094,.208,1.); }`,
     ],
   ]) {
     const shader = gl.createShader(type);
@@ -529,7 +440,7 @@ function createPlanet(canvas, onFrame) {
   gl.useProgram(program);
   gl.enable(gl.DEPTH_TEST);
   const uniform = Object.fromEntries(
-    ["view", "model", "eye", "sun", "glow"].map((name) => [
+    ["view", "model", "eye", "sun", "glow", "edge", "ink"].map((name) => [
       name,
       gl.getUniformLocation(program, name),
     ]),
@@ -540,7 +451,16 @@ function createPlanet(canvas, onFrame) {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     return { buffer, count: data.length / 9 };
   };
-  function draw({ buffer, count }, model, glow = 0) {
+  // With an edge, only the far side of a slightly larger shape is drawn, in
+  // ink. What shows around the real shape is its outline.
+  function draw({ buffer, count }, model, glow = 0, edge = 0) {
+    if (!count) return;
+    gl.uniform1f(uniform.edge, edge);
+    gl.uniform1f(uniform.ink, edge ? 1 : 0);
+    if (edge) {
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.FRONT);
+    } else gl.disable(gl.CULL_FACE);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     for (const [i, name] of ["position", "normal", "color"].entries()) {
       const slot = gl.getAttribLocation(program, name);
@@ -551,6 +471,33 @@ function createPlanet(canvas, onFrame) {
     gl.uniform1f(uniform.glow, glow);
     gl.drawArrays(gl.TRIANGLES, 0, count);
   }
+  return { gl, uniform, mesh, draw };
+}
+function meshPinmon({ mesh }, stage, genetics) {
+  const parts = pinmonBody.build(stage, genetics);
+  return {
+    parts,
+    height: pinmonBody.height(stage),
+    meshes: parts.map(({ solid, flat }) => ({
+      solid: mesh(solid),
+      flat: mesh(flat),
+    })),
+  };
+}
+function paintPinmon({ draw }, { parts, meshes }, root, angles) {
+  for (const [i, matrix] of pinmonBody.arrange(parts, root, angles).entries()) {
+    const { solid, flat } = meshes[i];
+    draw(solid, matrix, 0, 0.011);
+    draw(solid, matrix, parts[i].name === "halo" ? 0.25 : 0.03);
+    draw(flat, matrix, parts[i].name === "eyes" ? 0.3 : 0.03);
+  }
+}
+function createPlanet(canvas, onFrame) {
+  const { add, scale, dot, cross, unit, turn, along, angle, multiply, place } =
+    planetMath;
+  const painter = planetPainter(canvas);
+  if (!painter) return null;
+  const { gl, uniform, mesh, draw } = painter;
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   const scenery = planetScenery();
   const land = mesh(scenery.data);
@@ -563,7 +510,7 @@ function createPlanet(canvas, onFrame) {
   const start = planetStops.road(0);
   const player = { at: start, face: [0, -1, 0], goal: null, moving: false };
   const maxi = {
-    at: unit(add(planetStops.road(0.14), [0, 0, 0.1])),
+    at: unit(add(planetStops.road(0.07), [0, 0, 0.17])),
     face: [0, -1, 0],
     goal: null,
   };
@@ -731,12 +678,16 @@ function createPlanet(canvas, onFrame) {
     gl.uniform3fv(uniform.eye, eye);
     draw(land, identity);
     const calm = still();
-    const hop =
-      player.moving && !calm ? Math.abs(Math.sin(time / 95)) * 0.028 : 0;
     const hover = 0.05 + (calm ? 0 : Math.sin(time / 420) * 0.012);
     draw(shadow, place(player.at, player.face, 0.009));
     draw(shadow, place(maxi.at, maxi.face, 0.009, 0.7));
-    if (pinmon) draw(pinmon, place(player.at, player.face, 0.01 + hop));
+    if (pinmon)
+      paintPinmon(
+        painter,
+        pinmon,
+        place(player.at, player.face, 0.01, pinmon.height),
+        pinmonBody.pose(time, player.moving, calm),
+      );
     const body = place(maxi.at, maxi.face, hover, 1.12);
     draw(maxiBody, body, 0.04);
     const flap = calm ? 1 : 0.8 + 0.2 * Math.sin(time / 28);
@@ -764,9 +715,10 @@ function createPlanet(canvas, onFrame) {
       frame = requestAnimationFrame(tick);
     },
     stop: () => cancelAnimationFrame(frame),
-    dress(grid) {
-      if (pinmon) gl.deleteBuffer(pinmon.buffer);
-      pinmon = mesh(planetPinmon(grid));
+    dress(stage, genetics) {
+      for (const { solid, flat } of pinmon?.meshes ?? [])
+        for (const { buffer } of [solid, flat]) gl.deleteBuffer(buffer);
+      pinmon = meshPinmon(painter, stage, genetics);
     },
     // Maxi flies ahead and waits across the road from the stop.
     lead(index, done) {
