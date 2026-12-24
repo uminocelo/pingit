@@ -559,6 +559,17 @@ try {
           stopped,
         ),
       );
+      // Tapping the ground walks there.
+      const ground = await world.locator(".planet canvas").boundingBox();
+      const tapped = await at();
+      await page.mouse.click(
+        ground.x + ground.width * 0.5,
+        ground.y + ground.height * 0.65,
+      );
+      await page.waitForFunction(
+        (from) => planetMath.angle(from, planet.player.at) > 0.1,
+        tapped,
+      );
       // Maxi leads to a stop, which opens the same region screen.
       await page.evaluate(() => talkToMaxi());
       const maxi = world.locator(".maxi");
