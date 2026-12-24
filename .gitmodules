@@ -4,3 +4,6 @@
 [submodule "pingo-skyrunner"]
 	path = pingo-skyrunner
 	url = https://github.com/uminocelo/pingit-skyrunner.git
+[submodule "pinmon-core"]
+	path = pinmon-core
+	url = https://github.com/uminocelo/pinmon-core.git

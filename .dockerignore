@@ -9,10 +9,11 @@
 !journal.js
 !world.js
 !planet.js
-!pinmon-3d.js
-!pinmon-genes.js
-!pinmon-creature.js
-!pinmon-picture.js
+!look.js
+!pinmon-core/
+pinmon-core/**
+!pinmon-core/*.js
+!pinmon-core/index.mjs
 !atlas-planet.js
 !badges.js
 !postcards.js

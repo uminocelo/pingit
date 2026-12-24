@@ -19,11 +19,13 @@ For an existing checkout, run `git submodule sync --recursive` and
 `git submodule update --init --recursive`. The [Tamagotchi](https://github.com/uminocelo/pingit-tamagotchi)
 and [Skyrunner](https://github.com/uminocelo/pingit-skyrunner) repositories
 are pinned under the original `pingo-*` directory names to preserve game URLs.
-Push changes to the games before committing their updated pointers in Pingit.
+[pinmon-core](https://github.com/uminocelo/pinmon-core) holds the genes, 3D
+bodies and pictures that Pingit shares with the Incubator.
+Push changes to these repositories before committing their updated pointers in Pingit.
 
 ## Web app
 
-With both submodules checked out, run `docker compose up --build` and visit
+With all submodules checked out, run `docker compose up --build` and visit
 http://localhost:3000. Alternatively run `node server.mjs` with Node 24.
 Use `docker compose down` to stop the container.
 
@@ -215,11 +217,11 @@ sync. Version 1 carries the stage, a 48×48 SVG data URL and a foot anchor
 in sprite pixels. Credentials and raw GitHub data stay out of the descriptor.
 Opening either game directly uses the original sprite and standalone storage.
 
-`pinmon-picture.js` draws the same poses for a generated pinmon. It renders the
+`pinmon-core/picture.js` draws the same poses for a generated pinmon. It renders the
 3D body in software on a 96×96 grid, which fits both games at their real pixel
 size, so it needs no WebGL and also runs in the server for public cards.
 The menus turn pinmon a little to the side, and the flat games ask for the
-`front` view. `pinmonPicture.of` chooses between both renderers. It uses the new one only
+`front` view. `pinmonLook.of` in `look.js` chooses between both renderers. It uses the new one only
 when `origin.hatched` is set. Until the first sync of a new player, `poseArt`
 shows an egg in the colors of the pinmon inside.
 
@@ -371,7 +373,7 @@ to Maxi and pick a stop to be guided there.
 browser cannot draw 3D. Reduced motion skips walking and hopping animations
 when Maxi guides you. `planet.js` draws everything with WebGL and no library.
 
-`pinmon-3d.js` gives pinmon a jointed 3D body with the same stages, colors and
+`pinmon-core/body.js` gives pinmon a jointed 3D body with the same stages, colors and
 genes as the pixel art in `sprite.js`. Change both files when you add a gene or a
 stage. The paws, tail and markings on the back exist only in 3D.
 

@@ -165,7 +165,7 @@ function showPlanet() {
   planet.dress(
     currentStage,
     snapshot?.genetics,
-    pinmonPicture.body(snapshot?.origin),
+    pinmonLook.body(snapshot?.origin),
     snapshot?.origin?.elements,
   );
   planetScreen = element("div", "");

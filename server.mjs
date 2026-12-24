@@ -82,8 +82,9 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js reveal.js hatch.js journal.js planet.js pinmon-3d.js pinmon-genes.js pinmon-creature.js pinmon-picture.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
 );
+add("/pinmon-core/", "math.js body.js genes.js creature.js picture.js");
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
 const failures = new Map(

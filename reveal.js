@@ -19,7 +19,7 @@ const eggGenes = () =>
 const poseArt = (stage, pose, view) =>
   isEgg()
     ? pinmonPicture.egg(eggGenes())
-    : pinmonPicture.of(stage, snapshot, pose, view);
+    : pinmonLook.of(stage, snapshot, pose, view);
 let currentStage = 0,
   header = "";
 function updateAvatar(stage) {

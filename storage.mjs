@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
-import pinmonGenes from "./pinmon-genes.js";
+import { pinmonGenes } from "./pinmon-core/index.mjs";
 
 function transaction(db, write) {
   db.exec("BEGIN IMMEDIATE");

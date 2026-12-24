@@ -26,13 +26,17 @@ if grep -q '^[^ ]' <<<"$pins" || [[ -n "$(git status --porcelain)" ]]; then
   echo "Dirty checkout or unexpected submodule revision" >&2
   exit 1
 fi
-for game in pingo-tamagotchi pingo-skyrunner; do
+# Earlier releases kept the shared pinmon code in Pingit itself.
+modules="pingo-tamagotchi pingo-skyrunner"
+if [[ -d pinmon-core ]]; then modules="$modules pinmon-core"; fi
+for game in $modules; do
   [[ "$(git ls-tree HEAD "$game" | cut -d' ' -f1)" == 160000 ]]
   [[ "$(git rev-parse "HEAD:$game")" == "$(git -C "$game" rev-parse HEAD)" ]]
 done
 echo "Checking $revision on Node 24"
 docker run --rm --network none -v "$PWD:/src:ro" -w /src node:24-alpine sh -ec '
   node --test *.test.mjs sprite.test.cjs evolution/*.test.mjs
+  if [ -d pinmon-core ]; then node --test pinmon-core/*.test.mjs; fi
   node pingo-tamagotchi/test.js
   node pingo-skyrunner/test.js'
 

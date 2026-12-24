@@ -117,7 +117,7 @@ function renderReport() {
     for (const { name, share } of languages)
       reportLine(name, percent(share), share);
   } else if (selectedView === 2) {
-    const body = pinmonPicture.body(snapshot.origin);
+    const body = pinmonLook.body(snapshot.origin);
     if (body) {
       const { elements } = snapshot.origin;
       const pairs = pinmonGenes.combine(elements);
