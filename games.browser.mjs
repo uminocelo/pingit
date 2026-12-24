@@ -928,7 +928,11 @@ try {
       /^pingit-tester6-.*pingit$/,
     );
     const sealed = readFileSync(file, "utf8");
-    assert.doesNotMatch(sealed, /tester6|999/);
+    // Random encrypted text can contain any few letters, so look for whole
+    // values, also in the decoded bytes.
+    const bytes = Buffer.from(sealed.split(".")[1], "base64url");
+    for (const seen of [sealed, bytes.toString("latin1")])
+      assert.doesNotMatch(seen, /tester6|"999"/);
     const formArt = await first.evaluate(() => poseArt(1));
 
     const second = await open(3, "", {
