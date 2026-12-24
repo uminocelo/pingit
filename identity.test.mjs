@@ -6,6 +6,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { saveSnapshot } from "./storage.mjs";
+import { evaluate } from "./public-data.mjs";
 
 test("GitHub ownership survives rename and restart, isolated from nickname sessions", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pingit-test-"));
@@ -26,7 +29,8 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     global.fetch = request;
     rmSync(dir, { recursive: true, force: true });
   });
-  let login = "TestUser",
+  let created_at = "2011-01-25T18:44:36Z",
+    login = "TestUser",
     challenge;
   global.fetch = async (url, options) => {
     if (url === "https://github.com/login/oauth/access_token") {
@@ -39,7 +43,7 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
       return Response.json({ access_token: "fixture-token" });
     }
     assert.equal(url, "https://api.github.com/user");
-    return Response.json({ id: 123, login });
+    return Response.json({ id: 123, login, created_at });
   };
   async function start(version) {
     const { createPingitServer } = await import("./server.mjs?test=" + version);
@@ -80,6 +84,14 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     return cookie(success);
   }
   const verified = await oauth();
+  const originOf = async (sid) =>
+    (await (await get("/api/pinmon", sid)).json()).origin;
+  const born = await originOf(verified);
+  assert.equal(born.id, 123);
+  // A new player starts with an egg, and has nothing to choose.
+  assert.equal(born.hatched, true);
+  assert.equal(born.asked, true);
+  assert.equal(born.created, Date.UTC(2011, 0, 25, 18, 44, 36));
   assert.equal((await get("/api/evolution")).status, 401);
   assert.equal((await get("/api/evolution/refresh", verified)).status, 405);
   assert.equal((await get("/api/evolution/refresh", verified, "")).status, 200);
@@ -218,6 +230,29 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   assert.equal(opened.owner, "testuser");
   assert.equal(opened.best, 5);
   assert.equal(opened.look, null);
+  // A player's own card carries where the pinmon comes from. Someone else can
+  // show it, and pass it on, but nobody can edit it.
+  const db = new DatabaseSync(process.env.DB_PATH);
+  const data = {
+    repositories: 1,
+    stars: 0,
+    publicCommits: 5,
+    languageBytes: { Haskell: 5 },
+  };
+  db.exec("INSERT INTO evolution_cache(profile) VALUES('github:123')");
+  saveSnapshot(db, "github:123", { ...data, ...evaluate(data) }, Date.now());
+  db.close();
+  const mine = await cards("seal", forged, verified, "github:123");
+  const lent = await (await cards("open", await mine.text())).json();
+  const { asked, ...lentOrigin } = { ...born, elements: ["water"] };
+  assert.deepEqual(lent.look.origin, lentOrigin);
+  const passed = await cards("seal", JSON.stringify(lent));
+  const again = await (await cards("open", await passed.text())).json();
+  assert.deepEqual(again.look, lent.look);
+  lent.look.origin.created = 1;
+  const edited = await cards("seal", JSON.stringify(lent));
+  const kept = await (await cards("open", await edited.text())).json();
+  assert.equal(kept.look.origin.created, born.created);
   assert.equal((await cards("open", forged)).status, 422);
   assert.equal((await cards("open", sealed + "AAAA")).status, 422);
   assert.equal((await cards("seal", "{}")).status, 400);
@@ -283,8 +318,11 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     assert.match(await (await get(path, nick)).text(), /nickname:testuser/);
   }
   login = "NewHandle";
+  created_at = undefined;
   const renamed = await oauth();
   assert.equal((await session(renamed)).saveKey, "github:123");
+  // Signing in again, renaming, restarting or a missing date keep the origin.
+  assert.deepEqual(await originOf(renamed), { ...born, elements: ["water"] });
   assert.equal((await session(verified)).login, login);
   await get("/auth/logout", verified, "");
   assert.equal(await session(verified), null);

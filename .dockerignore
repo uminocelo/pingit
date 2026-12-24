@@ -5,10 +5,15 @@
 !menu.js
 !gamepad.js
 !reveal.js
+!hatch.js
 !journal.js
 !world.js
 !planet.js
-!pinmon-3d.js
+!look.js
+!pinmon-core/
+pinmon-core/**
+!pinmon-core/*.js
+!pinmon-core/index.mjs
 !atlas-planet.js
 !badges.js
 !postcards.js

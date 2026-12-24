@@ -69,5 +69,7 @@ jobs:
           if [[ -f gamepad.js ]]; then node games.browser.mjs controller || controller=$?; fi
           online=0
           if [[ -f online.js ]]; then node games.browser.mjs online || online=$?; fi
+          hatch=0
+          if [[ -f hatch.js ]]; then node games.browser.mjs hatch || hatch=$?; fi
           wait "$main"
-          exit "$((controller || online))"
+          exit "$((controller || online || hatch))"

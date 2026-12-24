@@ -63,6 +63,7 @@ function carryForm(data) {
   data.carried = { ...look, remaining: next ? next - look.total : 0 };
   data.genetics = look.genetics;
   data.traits = look.traits;
+  data.origin = look.origin;
 }
 async function askCards(path, body) {
   const response = await fetch("/api/card/" + path, {
@@ -147,11 +148,7 @@ function memoryTile(title, card, mine = false) {
   tile.querySelector("div").innerHTML = !card.pet
     ? ""
     : card.look
-      ? pinmonArt.svg(
-          forms.indexOf(card.look.stage),
-          card.look.genetics,
-          card.look.traits,
-        )
+      ? pinmonLook.of(forms.indexOf(card.look.stage), card.look)
       : mine
         ? poseArt(currentStage)
         : pinmonArt.svg(0);

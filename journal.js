@@ -117,7 +117,16 @@ function renderReport() {
     for (const { name, share } of languages)
       reportLine(name, percent(share), share);
   } else if (selectedView === 2) {
-    if (genetics) {
+    const body = pinmonLook.body(snapshot.origin);
+    if (body) {
+      const { elements } = snapshot.origin;
+      const pairs = pinmonGenes.combine(elements);
+      note(
+        `${snapshot.carried ? "This" : "Your"} pinmon hatched as ${/^[aeiou]/.test(body.dna) ? "an" : "a"} ${body.dna} ${body.form === "upright" || body.form === "walker" ? "creature" : body.form}. Its body stays through every stage.`,
+      );
+      reportLine("Elements", elements.join(" · ") || "None yet");
+      if (pairs.length) reportLine("Combinations", pairs.join(" · "));
+    } else if (genetics) {
       const { eyes, ears, silhouette, markings } = genetics.base;
       note(
         (snapshot.carried
@@ -134,8 +143,13 @@ function renderReport() {
       );
     } else note("Sign in with GitHub to get permanent features.");
     for (const [pool, text] of [
-      ["types", "Language types tint the markings."],
-      ["paradigms", "Programming paradigms color the movement trails."],
+      ["types", body ? "Language types." : "Language types tint the markings."],
+      [
+        "paradigms",
+        body
+          ? "Programming paradigms teach the elements."
+          : "Programming paradigms color the movement trails.",
+      ],
     ]) {
       note(text + " Each language divides its share among its tags.");
       for (const [name, share] of Object.entries(traits[pool]).sort(
@@ -177,7 +191,12 @@ function renderJournal(status) {
   const { carried } = snapshot;
   const progress = earned ?? carried ?? preview;
   const index = Math.max(0, forms.indexOf(progress?.stage));
-  const key = JSON.stringify([index, snapshot.genetics, snapshot.traits]);
+  const key = JSON.stringify([
+    index,
+    snapshot.genetics,
+    snapshot.traits,
+    snapshot.origin,
+  ]);
   if (portraitKey !== key) {
     stopPortrait?.();
     portraitKey = key;

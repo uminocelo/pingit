@@ -147,6 +147,7 @@ export function publicDataClient(token, request = fetch) {
     const owner = login.toLowerCase();
     const originals = new Map();
     const totals = new Map();
+    const lastUsed = new Map();
     let stars = 0,
       hasPages = false,
       hasProfile = false;
@@ -202,6 +203,11 @@ export function publicDataClient(token, request = fetch) {
         if (!Number.isSafeInteger(total))
           throw Error("Language total out of range");
         totals.set(label, total);
+        // The last push is the closest public date for a language's use.
+        if (repo.pushedAt) {
+          const [{ name }] = rankLanguages({ [label]: 1 });
+          lastUsed.set(name, Math.max(lastUsed.get(name) ?? 0, repo.pushedAt));
+        }
       }
     }
     // Profile-repository XP is independent of the optional README badge.
@@ -227,7 +233,11 @@ export function publicDataClient(token, request = fetch) {
       }
     }
     const languageBytes = Object.fromEntries(totals);
-    const languages = rankLanguages(languageBytes);
+    const languages = rankLanguages(languageBytes).map((language) =>
+      lastUsed.has(language.name)
+        ? { ...language, usedAt: lastUsed.get(language.name) }
+        : language,
+    );
     return {
       repositories: originals.size,
       stars,
@@ -382,6 +392,7 @@ export function publicDataClient(token, request = fetch) {
     return {
       publicCommits: years.reduce((n, y) => n + y.commits, 0),
       years,
+      created,
       asOf: iso(end),
     };
   }

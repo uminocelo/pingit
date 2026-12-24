@@ -6,6 +6,8 @@ import {
   deleteProfile,
   onlineSaves,
   purgeNicknames,
+  chooseBody,
+  welcomePlayer,
   retainNickname,
 } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
@@ -80,8 +82,9 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js planet.js pinmon-3d.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
 );
+add("/pinmon-core/", "math.js body.js genes.js creature.js picture.js");
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
 const failures = new Map(
@@ -180,7 +183,8 @@ export function createPingitServer() {
           db.prepare(
             "INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET login=excluded.login",
           ).run(profile, data.user.login);
-          if (!data.user.id) retainNickname(db, profile);
+          if (data.user.id) welcomePlayer(db, profile, data.user.created);
+          else retainNickname(db, profile);
         }
         db.prepare("INSERT INTO sessions VALUES(?,?,?,?,?)").run(
           digest(token),
@@ -289,7 +293,9 @@ export function createPingitServer() {
           // server's records, or from a card this server opened.
           let look = null;
           if (session.user.verified) {
-            const { earned, genetics, traits } = sync.pinmon(session.profile);
+            const { earned, genetics, traits, origin } = sync.pinmon(
+              session.profile,
+            );
             if (earned && genetics)
               look = {
                 owner: session.user.login,
@@ -297,6 +303,7 @@ export function createPingitServer() {
                 total: earned.total,
                 genetics,
                 traits,
+                origin,
               };
           } else look = JSON.parse(cards.open("look", save.seal) ?? "null");
           const sealed = {
@@ -327,6 +334,17 @@ export function createPingitServer() {
             ? 204
             : 400,
         );
+      }
+      if (path === "/api/pinmon/hatch") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin || !session.user.verified)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        const choice = url.searchParams.get("choice");
+        if (!["keep", "hatch"].includes(choice)) return send(400);
+        return send(chooseBody(db, session.profile, choice) ? 204 : 409);
       }
       if (path === "/api/atlas/postcard") {
         if (!valid || !session.user) return send(401);
@@ -587,7 +605,8 @@ export function createPingitServer() {
         )
           throw Error();
         stage = "save";
-        replace({ user: { id: user.id, login: user.login } }, 86400);
+        const created = Date.parse(user.created_at);
+        replace({ user: { id: user.id, login: user.login, created } }, 86400);
         sync.schedule("github:" + user.id);
         return redirect("/");
       }

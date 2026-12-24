@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
+import { pinmonGenes } from "./pinmon-core/index.mjs";
 
 function transaction(db, write) {
   db.exec("BEGIN IMMEDIATE");
@@ -47,6 +48,76 @@ function awardBadges(db, profile, data, synced) {
     ["commits-1000", data.publicCommits >= 1000],
   ])
     if (earned) insert.run(profile, reward, synced);
+}
+
+// What a generated pinmon comes from. GitHub never changes the ID or the date
+// an account was created, so a player has the same pinmon in every Pingit. The
+// date may arrive after the player does. Elements are only ever added.
+export function rememberOrigin(db, profile, created = null) {
+  if (!/^github:[1-9][0-9]*$/.test(profile)) return;
+  db.prepare(
+    `INSERT INTO origins(profile,created,elements) VALUES(?,?,'[]')
+ ON CONFLICT(profile) DO UPDATE SET created=coalesce(created,excluded.created)`,
+  ).run(profile, Number.isSafeInteger(created) && created > 0 ? created : null);
+}
+// A player without an origin is new, and starts with an egg.
+export function welcomePlayer(db, profile, created = null) {
+  const known = readOrigin(db, profile);
+  rememberOrigin(db, profile, created);
+  if (!known)
+    db.prepare("UPDATE origins SET choice='hatched' WHERE profile=?").run(
+      profile,
+    );
+}
+// Players with a first pinmon may keep it, and still hatch later. Nothing
+// undoes a hatched egg, and none hatches before its body is known. Returns whether the choice is now in place.
+export function chooseBody(db, profile, choice) {
+  if (choice === "hatch")
+    return !!db
+      .prepare(
+        "UPDATE origins SET choice='hatched' WHERE profile=? AND created IS NOT NULL",
+      )
+      .run(profile).changes;
+  return (
+    choice === "keep" &&
+    !!db
+      .prepare(
+        "UPDATE origins SET choice='kept' WHERE profile=? AND choice IS NOT 'hatched'",
+      )
+      .run(profile).changes
+  );
+}
+export function readOrigin(db, profile) {
+  const row = db.prepare("SELECT * FROM origins WHERE profile=?").get(profile);
+  return row
+    ? {
+        id: Number(profile.slice(7)),
+        created: row.created,
+        elements: JSON.parse(row.elements),
+        hatched: row.choice === "hatched",
+        asked: row.choice !== null,
+      }
+    : null;
+}
+// The stage earned decides how many elements fit, even if XP drops later.
+function learnElements(db, profile, { languages, created }) {
+  if (!profile.startsWith("github:")) return;
+  rememberOrigin(db, profile, created);
+  if (!languages) return;
+  const { stage } = db
+    .prepare("SELECT stage FROM pinmons WHERE profile=?")
+    .get(profile);
+  const known = readOrigin(db, profile).elements;
+  const learned = pinmonGenes.learn(
+    languages,
+    known,
+    stages.findIndex(([name]) => name === stage),
+  );
+  if (learned.length > known.length)
+    db.prepare("UPDATE origins SET elements=? WHERE profile=?").run(
+      JSON.stringify(learned),
+      profile,
+    );
 }
 
 // A nickname session lasts 30 days. Keep its data 30 more after that.
@@ -170,6 +241,37 @@ const migrations = [
       saved_at INTEGER NOT NULL,
       card TEXT NOT NULL CHECK(json_valid(card))
     ) STRICT;`),
+  // Earlier sign-ins were not recorded, so the first sync stands in for them.
+  // Elements wait for the next sync, which knows when languages were used.
+  (db) => {
+    db.exec(`CREATE TABLE origins(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      first_login INTEGER NOT NULL,
+      seed TEXT NOT NULL,
+      elements TEXT NOT NULL CHECK(json_valid(elements))
+    ) STRICT;`);
+    for (const { id, created } of db
+      .prepare(
+        `SELECT id,created_at AS created FROM profiles
+ LEFT JOIN pinmons ON pinmons.profile=id WHERE id LIKE 'github:%'`,
+      )
+      .all())
+      db.prepare("INSERT INTO origins VALUES(?,?,'','[]')").run(
+        id,
+        created ?? Date.now(),
+      );
+  },
+  // Players from before are asked whether to keep their first pinmon.
+  (db) =>
+    db.exec(
+      "ALTER TABLE origins ADD COLUMN choice TEXT CHECK(choice IN ('kept','hatched'))",
+    ),
+  // The date GitHub created the account replaces the first login and the seed.
+  // It arrives with the next sign-in or sync.
+  (db) =>
+    db.exec(`ALTER TABLE origins DROP COLUMN first_login;
+ ALTER TABLE origins DROP COLUMN seed;
+ ALTER TABLE origins ADD COLUMN created INTEGER;`),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -272,6 +374,7 @@ function erase(db, profile) {
     "sharing",
     "unlocks",
     "stage_history",
+    "origins",
     "pinmons",
     "public_snapshots",
     "evolution_cache",
@@ -376,6 +479,7 @@ export function saveSnapshot(db, profile, snapshot, synced) {
     ).run(profile, JSON.stringify({ ...snapshot, comparison }), synced);
     award(db, profile, snapshot.total, synced);
     awardBadges(db, profile, snapshot, synced);
+    learnElements(db, profile, snapshot);
     db.prepare(
       "UPDATE evolution_cache SET due=NULL,attempts=0,failure=NULL WHERE profile=?",
     ).run(profile);

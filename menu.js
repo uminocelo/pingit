@@ -169,6 +169,7 @@ const groups = {
     ],
     inventory,
     care,
+    ["Egg", "Star", () => eggSummary(), () => openEgg()],
   ],
   Games: [
     care,
@@ -279,6 +280,7 @@ addEventListener("keydown", (e) => {
     badges.open ||
     gallery.open ||
     memory.open ||
+    hatchery.open ||
     world.open
   )
     return;
@@ -329,6 +331,7 @@ setInterval(() => {
   if (removal.open) removalInput(x, y, press.a, press.b);
   else if (publication.open) publishInput(x, y, press.a, press.b);
   else if (gallery.open) galleryInput(x, y, press.a, press.b);
+  else if (hatchery.open) hatchInput(x, y, press.a, press.b);
   else if (memory.open) memoryInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);
   else if (world.open) worldInput(x, y, press.a, press.b);
