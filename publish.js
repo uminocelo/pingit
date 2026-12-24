@@ -74,7 +74,7 @@ async function loadSharing(method = "GET") {
       (live ? new URL(publishedURL) : location).protocol === "https:";
     q("#share-info").textContent = live
       ? "Public · Anyone with the link can see this live card. Stop sharing to invalidate both links and change fields. External copies may remain."
-      : "Private · Publishing shares your pinmon and stage with anyone who has the link. The card updates as you evolve.";
+      : "Private · Publishing shares your pinmon and rank with anyone who has the link. The card updates as you evolve.";
     shareAction.textContent = live
       ? "Stop sharing"
       : "Publish profile and card";

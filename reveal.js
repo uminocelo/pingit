@@ -1,7 +1,6 @@
-// Stage silhouettes share the ancestor's visor and eyes. Accessory layers
+// All five bodies share the ancestor's visor and eyes. Accessory layers
 // persist in the header after the introduction.
 const evolution = q("#evolution");
-const forms = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
 const avatar = q("#avatar");
 const still = () => reduced.matches || home.classList.contains("static");
 // A new player has an egg until the first sync tells what is inside. Without
@@ -49,11 +48,11 @@ function canReveal() {
   );
 }
 function checkReveal() {
-  const stage = snapshot?.earned?.stage;
-  if (!stage || !account?.verified || !forms.includes(stage)) return;
-  updateAvatar(forms.indexOf(stage));
+  // An egg waits for the first sync.
+  if (!account?.verified || !snapshot?.history?.length) return;
+  if (!snapshot.earned && isEgg()) return;
   if (
-    acknowledged === stage ||
+    acknowledged === snapshot.history.at(-1).rank ||
     !snapshot.history.some((row) => row.revealedAt === null)
   )
     return checkEgg();
@@ -66,18 +65,18 @@ function checkReveal() {
     if (!response.ok) return;
     const data = await response.json();
     const pending = data.history.filter((row) => row.revealedAt === null);
-    if (!data.earned || !pending.length || !canReveal()) return;
-    const target = data.earned.stage;
-    const index = forms.indexOf(target);
-    if (index < 0) return;
-    const start = Math.max(0, forms.indexOf(pending[0].stage) - 1);
-    const completed = await present(start, index, data.earned, {
+    if (!pending.length || !canReveal()) return;
+    const target = data.history.at(-1).rank;
+    const place = (name) =>
+      pingitSparks.ranks.findIndex(([rank]) => rank === name);
+    const first = place(pending[0].rank);
+    const completed = await present(Math.max(0, first - 1), place(target), {
       // The first form of a new player comes out of the egg.
-      egg: !!snapshot.origin?.hatched && pending[0].stage === forms[0],
+      egg: !!snapshot.origin?.hatched && first === 0,
     });
     if (!completed) return;
     const saved = await fetch(
-      "/api/pinmon/reveal?stage=" + encodeURIComponent(target),
+      "/api/pinmon/reveal?rank=" + encodeURIComponent(target),
       {
         method: "POST",
         headers: { "X-Pingit-Profile": account.saveKey },
@@ -98,9 +97,10 @@ function checkReveal() {
     });
 }
 
-function present(start, end, earned, { preview = false, egg = false } = {}) {
+// Shows each rank from start to end.
+function present(start, end, { preview = false, egg = false } = {}) {
   const emblem = q("#evolution .emblem"),
-    rank = q("#evolution .rank"),
+    label = q("#evolution .rank"),
     title = q("#form-name");
   const description = q("#evolution p"),
     action = q("#evolution button");
@@ -108,10 +108,13 @@ function present(start, end, earned, { preview = false, egg = false } = {}) {
   let stopAnimation = () => {};
   function draw(index) {
     stopAnimation();
-    emblem.innerHTML = poseArt(index);
-    emblem.dataset.stage = index;
-    rank.textContent = "PINMON   /   " + ["I", "II", "III", "IV", "V"][index];
-    title.textContent = forms[index];
+    const [name, from, body] = pingitSparks.ranks[index];
+    emblem.innerHTML = poseArt(body);
+    emblem.dataset.stage = body;
+    label.textContent =
+      "PINMON   /   LV " +
+      (index === end ? (sparkView()?.level ?? from) : from);
+    title.textContent = name;
     if (!still() && !preview) {
       emblem
         .querySelector("svg")
@@ -125,17 +128,11 @@ function present(start, end, earned, { preview = false, egg = false } = {}) {
         );
     }
     const final = index === end;
-    description.textContent = preview
-      ? (earned ? earned.total.toLocaleString() + " XP · " : "") + "Your pinmon"
-      : final
-        ? earned.total.toLocaleString() +
-          " XP · " +
-          (earned.nextStage
-            ? earned.remaining.toLocaleString() + " XP to " + earned.nextStage
-            : "Final stage reached")
-        : "Your pinmon is evolving…";
+    description.textContent = final
+      ? levelSummary()
+      : "Your pinmon is evolving…";
     action.textContent = preview ? "Back" : final ? "Continue" : "Skip";
-    if (final) stopAnimation = animateForm(emblem, index, preview);
+    if (final) stopAnimation = animateForm(emblem, body, preview);
     if (!final)
       timer = setTimeout(
         () => draw(still() ? end : index + 1),
@@ -146,7 +143,7 @@ function present(start, end, earned, { preview = false, egg = false } = {}) {
   function crack(step) {
     emblem.innerHTML = pinmonPicture.egg(eggGenes(), step);
     delete emblem.dataset.stage;
-    rank.textContent = "PINMON   /   EGG";
+    label.textContent = "PINMON   /   EGG";
     title.textContent = "Your egg";
     description.textContent = step
       ? "It is hatching…"
@@ -233,9 +230,4 @@ function animateForm(emblem, stage, jump, dialog = evolution) {
 avatar.onclick = () =>
   isEgg()
     ? openEgg()
-    : present(
-        currentStage,
-        currentStage,
-        snapshot?.earned ?? snapshot?.carried,
-        { preview: true },
-      );
+    : present(currentRank(), currentRank(), { preview: true });

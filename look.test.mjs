@@ -43,7 +43,7 @@ test("a public card shows a hatched pinmon and none of its origin", () => {
   );
   const share = createSharing(
     db,
-    { pinmon: () => ({ earned: { stage: "Junior", total: 1500 }, origin }) },
+    { pinmon: () => ({ sparks: { rank: 2 }, origin }) },
     "http://localhost",
   );
   let card;

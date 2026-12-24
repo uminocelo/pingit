@@ -11,16 +11,18 @@ const pingitSparks = (() => {
   // no last level.
   const cost = (level) => Math.ceil((level * level - 1) / 13);
   const level = (spent) => Math.floor(Math.sqrt(1 + 13 * spent));
-  // Each rank and the level it starts at. A rank is never lost.
+  // Each rank, the level it starts at and which of the five bodies it wears.
+  // Levels never go down, so a rank is never lost.
   const ranks = [
-    ["Unranked", 1],
-    ["Iron", 30],
-    ["Silver", 55],
-    ["Gold", 70],
-    ["Platinum", 110],
-    ["Diamond", 200],
-    ["Master", 350],
+    ["Unranked", 1, 0],
+    ["Iron", 30, 0],
+    ["Silver", 55, 1],
+    ["Gold", 70, 1],
+    ["Platinum", 110, 2],
+    ["Diamond", 200, 3],
+    ["Master", 350, 4],
   ];
+  const rankAt = (level) => ranks.findLastIndex(([, from]) => level >= from);
   const start = () => ({
     commits: null, // Most public commits seen so far. Null before a sync.
     day: 0, // Last day that a sync paid for, and how much of it is used.
@@ -85,6 +87,7 @@ const pingitSparks = (() => {
       free: freeLeft(state, today),
       spent: state.spent,
       level: now,
+      rank: rankAt(now),
       // Sparks already in this level, and how many the level takes.
       progress: state.spent - cost(now),
       needed: cost(now + 1) - cost(now),
@@ -95,6 +98,7 @@ const pingitSparks = (() => {
     free,
     away,
     ranks,
+    rankAt,
     day,
     cost,
     level,

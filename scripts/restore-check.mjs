@@ -9,6 +9,7 @@ import {
   onlineSaves,
   retainNickname,
   saveSnapshot,
+  spendSpark,
 } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
@@ -48,6 +49,7 @@ const second = {
   years: [{ year: 2026, commits: 1001 }],
 };
 saveSnapshot(source, profile, second, Date.now());
+spendSpark(source, profile, "skyrunner", "restore-check-receipt");
 source
   .prepare("INSERT INTO sharing(profile,slug,handle,xp) VALUES(?,?,0,0)")
   .run(profile, "a".repeat(24));
@@ -71,7 +73,9 @@ const tables = [
   "evolution_cache",
   "public_snapshots",
   "pinmons",
-  "stage_history",
+  "rank_history",
+  "sparks",
+  "spark_spends",
   "unlocks",
   "sharing",
 ];

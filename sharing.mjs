@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { pinmonGenes, pinmonPicture } from "./pinmon-core/index.mjs";
 import pinmonArt from "./sprite.js";
-import { stages } from "./evolution/progression.mjs";
+import sparks from "./sparks.js";
 
 // The hub's own script chooses the pinmon, so a public card shows the same one.
 const chooser = readFileSync(new URL("look.js", import.meta.url), "utf8");
@@ -15,13 +15,10 @@ export const pinmonLook = vm.runInThisContext(
 // Only this projection can reach either public renderer. The sprite is
 // generated from fixed pixel shapes and palette values, never profile markup.
 function display(pinmon, login, settings) {
-  const index = Math.max(
-    0,
-    stages.findIndex(([stage]) => stage === pinmon.earned?.stage),
-  );
+  const [rank, , body] = sparks.ranks[pinmon.sparks.rank];
   return {
-    stage: stages[index][0],
-    sprite: pinmonLook.of(index, pinmon),
+    rank,
+    sprite: pinmonLook.of(body, pinmon),
     handle:
       settings.handle && /^[a-z0-9-]{1,39}$/i.test(login) ? "@" + login : "",
     xp:
@@ -30,8 +27,8 @@ function display(pinmon, login, settings) {
         : "",
   };
 }
-function card({ sprite, stage, handle, xp }) {
-  const label = ["Pingit", handle, "pinmon", stage, xp]
+function card({ sprite, rank, handle, xp }) {
+  const label = ["Pingit", handle, "pinmon", rank, xp]
     .filter(Boolean)
     .join(" · ");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="540" height="188" viewBox="0 0 540 188" role="img" aria-label="${label}">
@@ -48,7 +45,7 @@ function card({ sprite, stage, handle, xp }) {
 ${sprite.replace("<svg ", '<svg x="22" y="21" width="144" height="144" ')}
 <g font-family="system-ui, sans-serif">
 <text x="190" y="48" font-size="15" letter-spacing="3" font-weight="700" fill="#91f0df">PINGIT  /  PINMON</text>
-<text x="188" y="98" font-size="38" font-weight="700" fill="#fff">${stage}</text>
+<text x="188" y="98" font-size="38" font-weight="700" fill="#fff">${rank}</text>
 ${xp ? '<text x="190" y="127" font-size="18" fill="#ffdc9c">' + xp + "</text>" : ""}
 ${handle ? '<text x="190" y="161" font-size="' + (handle.length > 30 ? 12 : 16) + '" font-family="monospace" fill="#e5e4ff">' + handle + "</text>" : ""}
 </g></svg>`;

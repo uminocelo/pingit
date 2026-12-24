@@ -86,12 +86,7 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   assert.equal(a.synced, now);
   assert.equal(a.preview.total, 30.5);
   assert.equal(a.preview.xp.commits, 1.5);
-  assert.deepEqual(a.earned, {
-    stage: "Junior",
-    total: 615.5,
-    remaining: 1884.5,
-    nextStage: "Mid-level",
-  });
+  assert.deepEqual(a.earned, { total: 615.5 });
   assert.equal(a.languages[0].share, 0.9);
   assert(a.traits.paradigms["functional programming"] > 0);
   assert.deepEqual(a.unlocks, [{ reward: "first-route", unlockedAt: now }]);
@@ -114,13 +109,14 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   persist(verified, 2000, now + 1);
   const final = await read("77");
   assert.deepEqual(final.genetics, a.genetics);
-  assert.equal(final.earned.remaining, 0);
-  assert.equal(final.earned.nextStage, null);
-  assert.equal(final.earned.stage, "Specialist");
+  assert.ok(final.earned.total > 30000);
+  assert.equal(final.sparks.rank, 0);
   assert.equal((await call("77", "/refresh", "POST")).status, 200);
 
-  function seen(key, stage, source = origin) {
-    return fetch(base + "/reveal?stage=" + encodeURIComponent(stage), {
+  db.prepare("UPDATE sparks SET spent=? WHERE profile=?").run(377, verified);
+  persist(verified, 2000, now + 2);
+  function seen(key, rank, source = origin) {
+    return fetch(base + "/reveal?rank=" + encodeURIComponent(rank), {
       method: "POST",
       headers: {
         cookie: "pingo_sid=" + key,
@@ -129,18 +125,19 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
       },
     });
   }
-  assert.equal((await seen("alice", "Intern")).status, 403);
-  assert.equal((await seen("77", "Junior", "https://example.com")).status, 403);
+  assert.equal((await seen("alice", "Unranked")).status, 403);
+  assert.equal((await seen("77", "Iron", "https://example.com")).status, 403);
   assert.equal((await seen("77", "unknown")).status, 400);
-  assert.equal((await seen("77", "Junior")).status, 204);
+  assert.equal((await seen("77", "Platinum")).status, 400);
+  assert.equal((await seen("77", "Iron")).status, 204);
   const partial = (await read("77")).history;
   assert.deepEqual(
     partial.map((row) => !!row.revealedAt),
-    [true, true, false, false, false],
+    [true, true, false, false],
   );
-  await seen("77", "Junior");
+  await seen("77", "Iron");
   assert.deepEqual((await read("77")).history, partial);
-  await seen("77", "Specialist");
+  await seen("77", "Gold");
   assert((await read("77")).history.every((row) => row.revealedAt));
   assert.deepEqual((await read("alice")).history, []);
 

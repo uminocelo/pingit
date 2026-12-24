@@ -31,6 +31,17 @@ test("a level starts at the agreed number of Sparks, without an end", () => {
     assert.equal(sparks.level(sparks.cost(level)) >= level, true);
   }
 });
+test("a rank starts at its level", () => {
+  const rank = (level) => sparks.ranks[sparks.rankAt(level)][0];
+  assert.deepEqual(
+    [1, 29, 30, 54, 55, 69, 70, 109, 110, 199, 200, 349, 350, 9000].map(rank),
+    [
+      ...["Unranked", "Unranked", "Iron", "Iron", "Silver", "Silver"],
+      ...["Gold", "Gold", "Platinum", "Platinum", "Diamond", "Diamond"],
+      ...["Master", "Master"],
+    ],
+  );
+});
 test("a sync pays for new commits, up to ten a day", (t) => {
   const db = database(t);
   const balance = () => readSparks(db, player, noon(0)).balance;
@@ -81,6 +92,7 @@ test("free Sparks go first and do not add up", (t) => {
     free: 3,
     spent: 0,
     level: 1,
+    rank: 0,
     progress: 0,
     needed: 1,
   });
@@ -105,6 +117,25 @@ test("a repeated receipt spends once and gives the same answer", (t) => {
   assert.equal(spend(db, noon(0)), null);
   assert.equal(spend(db, noon(0), "same").gained, 2);
   assert.equal(spend(db, noon(5), "same").spent, 3);
+});
+test("the Spark that reaches a rank records it once", (t) => {
+  const db = database(t);
+  const ranks = () =>
+    db
+      .prepare("SELECT rank,earned_at FROM rank_history ORDER BY rowid")
+      .all()
+      .map(Object.values);
+  sync(db, 0, noon(0));
+  db.prepare("UPDATE sparks SET spent=?").run(sparks.cost(30) - 1);
+  assert.deepEqual(ranks(), [["Unranked", noon(0)]]);
+  assert.equal(spend(db, noon(1), "iron").rank, 1);
+  spend(db, noon(2), "iron");
+  spend(db, noon(2));
+  sync(db, 9, noon(3));
+  assert.deepEqual(ranks(), [
+    ["Unranked", noon(0)],
+    ["Iron", noon(1)],
+  ]);
 });
 test("a failed sync gives no Sparks, and nicknames have none here", (t) => {
   const db = database(t);

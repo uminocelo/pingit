@@ -295,13 +295,13 @@ export function createPingitServer() {
           // server's records, or from a card this server opened.
           let look = null;
           if (session.user.verified) {
-            const { earned, genetics, traits, origin } = sync.pinmon(
+            const { earned, sparks, genetics, traits, origin } = sync.pinmon(
               session.profile,
             );
             if (earned && genetics)
               look = {
                 owner: session.user.login,
-                stage: earned.stage,
+                level: sparks.level,
                 total: earned.total,
                 genetics,
                 traits,
@@ -332,7 +332,7 @@ export function createPingitServer() {
         if (req.headers["x-pingit-profile"] !== session.profile)
           return send(409);
         return send(
-          sync.acknowledgeReveal(session.profile, url.searchParams.get("stage"))
+          sync.acknowledgeReveal(session.profile, url.searchParams.get("rank"))
             ? 204
             : 400,
         );

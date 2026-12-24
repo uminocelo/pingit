@@ -36,7 +36,8 @@ assert.equal(session.user.saveKey, "github:42");
 assert.equal(session.evolution.configured, false);
 const pet = await (await get("/api/pinmon")).json();
 assert.equal(pet.earned.total, 507.5);
-assert.equal(pet.earned.stage, "Junior");
+assert.equal(pet.sparks.level, 3);
+assert.equal(pet.history[0].rank, "Unranked");
 assert.equal(pet.comparison.total, 1);
 assert.equal(pet.comparison.xp.commits, 1);
 assert.deepEqual(pet.comparison.cutoffs, {

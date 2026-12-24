@@ -1,12 +1,12 @@
 # Pinmon evolution and language atlas
 
-All pinmons descend from the same pixel creature. A player's history changes its appearance and the routes it discovers. Every combination of languages can reach Specialist. No single language or trait is required.
+All pinmons descend from the same pixel creature. A player's history changes its appearance and the routes it discovers. Every combination of languages can reach the last rank. No single language or trait is required.
 
 ## What works now
 
 The catalog and offline evaluator are independent of the live hub. Run these commands from this directory with Node 24 or newer.
 
-- `node progression.test.mjs` checks the generated catalog and XP boundaries.
+- `node progression.test.mjs` checks the generated catalog and XP totals.
 - `node scrape.mjs` reads the [alphabetical index](https://programminglanguages.info/languages/) by Ramiro Gómez, then fetches missing HTML pages with three paced workers. Interrupted runs can resume. Set CACHE_DIR to a fresh directory to refresh all pages.
 - `node scrape.mjs --offline` rebuilds from that local cache. The scraper replaces languages.json only after all indexed pages parse. Do not commit cached HTML.
 
@@ -21,18 +21,12 @@ const result = evaluate({
   hasPages: true, hasProfile: true,
   languageBytes: { Go: 40, Elixir: 60 }
 });
-// 4,614.5 XP, Mid-level, 7,885.5 XP to Senior
+// 4,614.5 XP
 ```
 
 ## Progression rules
 
-| Stage | Total XP | XP until next stage at entry |
-| --- | ---: | ---: |
-| Intern | 0 | 500 |
-| Junior | 500 | 2,000 |
-| Mid-level | 2,500 | 10,000 |
-| Senior | 12,500 | 7,500 |
-| Specialist | 20,000 | — |
+XP shows what a player did on GitHub. It no longer sets a stage: levels and ranks come from spent Sparks, with the rules in [`sparks.js`](../sparks.js). `stages` in `progression.mjs` stays only for the upgrade from older databases.
 
 Award 5 per public owned non-fork repository, 15 per received star, 0.5 per lifetime public commit contribution and 2 per distinct programming language with positive bytes. The two proposed 50 XP bonuses stack for repositories named username.github.io and username, matched case-insensitively under the owner. These repos still earn normal repo XP. Thresholds and special bonuses are initial balancing values. Never round before comparing thresholds.
 
@@ -40,8 +34,8 @@ Award 5 per public owned non-fork repository, 15 per received star, 0.5 per life
 
 1. Build the snapshot on the server. Paginate all eligible public repositories. Sum stargazer counts and [language bytes](https://docs.github.com/en/rest/repos/repos#list-repository-languages) across them. These bytes represent repository composition, not personal authorship. Filter to programming languages using GitHub Linguist classifications upstream. Keep valid languages missing from the atlas. Match canonical names first, then unambiguous aliases. Do not merge on file extensions alone.
 2. Include public commits credited by GitHub on other people's projects, independent of the owned repo list. Query [contribution years and commit contributions](https://docs.github.com/en/graphql/reference/users) in non-overlapping annual windows with public-only visibility. Exclude restricted contributions and private repositories. Validate window boundaries and coverage before marking a lifetime total complete. Do not count issues, PRs or recent Events API entries as commits. If authenticated public API access is unavailable, show pending data. The current login discards its token, so provide a separate server-side public data client before enabling sync.
-3. Cache completed snapshots for 24 hours in SQLite by GitHub numeric ID. Keep verified profiles separate from nickname previews. Persist the last successful snapshot, fetch time, best GitHub XP in half-points, awarded stage and genetics version. Never add a whole snapshot on refresh. Preserve the best total across star loss or repo deletion. On rate limits or partial failures keep the last complete snapshot and show its age. Retain local Tamagotchi XP for care skills until game rewards have an agreed conversion.
-4. On first sync, show the shared ancestor and reveal the earned form. Thereafter record each newly crossed stage once. Show contribution breakdown, language distribution, next threshold and the reason for each trait on the profile screen.
+3. Cache completed snapshots for 24 hours in SQLite by GitHub numeric ID. Keep verified profiles separate from nickname previews. Persist the last successful snapshot, fetch time, best GitHub XP in half-points, reached ranks and genetics version. Never add a whole snapshot on refresh. Preserve the best total across star loss or repo deletion. On rate limits or partial failures keep the last complete snapshot and show its age. Retain local Tamagotchi XP for care skills until game rewards have an agreed conversion.
+4. On first sync, show the shared ancestor and reveal the earned form. Thereafter record each newly reached rank once. Show contribution breakdown, language distribution, next threshold and the reason for each trait on the profile screen.
 
 ## Genetics and travel plan
 

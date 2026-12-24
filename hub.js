@@ -62,7 +62,7 @@ function shareAppearance() {
   );
   game.setPinmon?.({
     version: 1,
-    stage: forms[currentStage],
+    rank: rankName(),
     image: "data:image/svg+xml," + encodeURIComponent(svg),
     feet: 42,
     echo: still()
@@ -199,14 +199,14 @@ function showSync() {
   };
   const progress = snapshot.earned ?? preview;
   syncLabel = progress
-    ? progress.stage +
+    ? rankName() +
       " · " +
       progress.total +
       " XP" +
       (state === "ready" && !stale ? "" : " · " + labels[state])
     : labels[state];
   if (snapshot.carried)
-    syncLabel = snapshot.carried.stage + " · from @" + snapshot.carried.owner;
+    syncLabel = rankName() + " · from @" + snapshot.carried.owner;
   render();
   renderBadges();
   if (journal.open) renderJournal(labels[state]);
@@ -215,17 +215,14 @@ function showSync() {
   if (preview) {
     const { xp } = preview;
     lines.push(
-      progress.stage +
+      rankName() +
         " · " +
         progress.total +
         " XP" +
         (stale ? " (last complete)" : ""),
     );
     if (snapshot.earned) {
-      const { remaining, nextStage } = snapshot.earned;
-      lines.push(
-        nextStage ? remaining + " XP to " + nextStage : "Final stage reached",
-      );
+      lines.push(levelSummary());
       if (progress.total !== preview.total)
         lines.push("Current GitHub total · " + preview.total + " XP");
     } else if (snapshot.verified === false)
@@ -289,9 +286,7 @@ async function loadSync(action = "status") {
       data.sparks = snapshot.sparks;
     snapshot = data;
     carryForm(snapshot);
-    updateAvatar(
-      Math.max(0, forms.indexOf((snapshot.earned ?? snapshot.carried)?.stage)),
-    );
+    updateAvatar(rankBody());
     shareAppearance();
     showSparks();
     checkReveal();

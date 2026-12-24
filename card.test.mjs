@@ -27,7 +27,7 @@ function database(t) {
 const traits = languageTraits([{ share: 1, types: ["static"], paradigms: [] }]);
 const look = {
   owner: "tester1",
-  stage: "Junior",
+  level: 57,
   total: 640.5,
   genetics: deriveGenetics(1, 1, traits),
   traits,
@@ -148,7 +148,12 @@ test("a card carries the evolved form with checked artwork values", () => {
     { origin: { ...origin, elements: ["metal"] } },
     { origin: { ...origin, polyglot: 1 } },
     { origin: { ...origin, hatched: "yes" } },
-    { stage: "Wizard" },
+    { level: 0 },
+    { level: 1.5 },
+    { level: "57" },
+    { level: 1e9 },
+    { level: undefined, stage: "Wizard" },
+    { level: undefined, stage: "constructor" },
     { total: -1 },
     { genetics: null },
     { genetics: { ...genetics, base: { ...genetics.base, ears: "<b>" } } },
@@ -160,6 +165,21 @@ test("a card carries the evolved form with checked artwork values", () => {
       /damaged/,
       JSON.stringify(change),
     );
+});
+
+test("a card from before ranks opens at the first level of its stage", () => {
+  const { level, ...old } = look;
+  for (const [stage, expected] of [
+    ["Intern", 1],
+    ["Junior", 55],
+    ["Mid-level", 110],
+    ["Senior", 200],
+    ["Specialist", 350],
+  ]) {
+    const opened = card.parse(text({ look: { ...old, stage } }), now).look;
+    assert.equal(opened.level, expected);
+    assert.equal("stage" in opened, false);
+  }
 });
 
 test("a sealed card hides its contents and rejects any change", (t) => {

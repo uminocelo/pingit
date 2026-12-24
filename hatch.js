@@ -40,7 +40,7 @@ function askEgg(sure) {
     : "An egg for you";
   q("#hatch-text").textContent = sure
     ? "The new pinmon takes the place of this one in the menus, games and cards. You cannot switch back."
-    : "Pinmons now come in many bodies: birds, fish, frogs, insects and more. Keep the one you have, or hatch a new one. Your XP, stage, badges and pet stay the same.";
+    : "Pinmons now come in many bodies: birds, fish, frogs, insects and more. Keep the one you have, or hatch a new one. Your XP, rank, badges and pet stay the same.";
   q("#hatch-keep").textContent = sure ? "Go back" : "Keep mine";
   q("#hatch-new").textContent = sure ? "Hatch it" : "Hatch the egg";
   q("#hatch-load").hidden = sure;
@@ -79,7 +79,7 @@ async function answerEgg(choice) {
   await loadSync();
   hatchery.close();
   if (choice === "hatch" && snapshot.origin?.hatched && canReveal())
-    present(currentStage, currentStage, snapshot.earned, { egg: true });
+    present(currentRank(), currentRank(), { egg: true });
 }
 q("#hatch-new").onclick = () => (eggSure ? answerEgg("hatch") : askEgg(true));
 q("#hatch-keep").onclick = () =>

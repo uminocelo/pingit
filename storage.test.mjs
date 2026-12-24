@@ -11,9 +11,12 @@ import {
   chooseBody,
   welcomePlayer,
   readOrigin,
+  readSparks,
   rememberOrigin,
   saveSnapshot,
+  spendSpark,
 } from "./storage.mjs";
+import sparks from "./sparks.js";
 
 const id = "github:7",
   nick = "nickname:sample";
@@ -31,7 +34,7 @@ function legacy(db) {
 function inspect(db) {
   return {
     pet: db.prepare("SELECT * FROM pinmons").all(),
-    history: db.prepare("SELECT * FROM stage_history ORDER BY rowid").all(),
+    history: db.prepare("SELECT * FROM rank_history ORDER BY rowid").all(),
     latest: db
       .prepare("SELECT * FROM public_snapshots WHERE profile=?")
       .get(id),
@@ -48,8 +51,12 @@ test("migration retains sessions, pending jobs and first awards without upgradin
   assert.equal(state.pet.length, 1);
   assert.equal(state.pet[0].best_half_xp, 3347);
   assert.deepEqual(
-    state.history.map((x) => x.stage),
-    ["Intern", "Junior"],
+    state.history.map((x) => [x.rank, x.earned_at]),
+    [
+      ["Unranked", 100],
+      ["Iron", 100],
+      ["Silver", 100],
+    ],
   );
   assert.equal(
     db.prepare("SELECT profile FROM sessions WHERE hash='fixture'").get()
@@ -111,7 +118,7 @@ test("failed migration restores legacy schema and rejects unsupported future ver
   db.exec("PRAGMA user_version=99");
   assert.throws(() => migrate(db), /future/);
 });
-test("process interruption, reopen, replay, multi-stage promotion and loss of stars", (t) => {
+test("process interruption, reopen, replay, several ranks at once and loss of stars", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pingit-crash-"));
   const file = join(dir, "test.sqlite");
   let db = new DatabaseSync(file);
@@ -121,9 +128,11 @@ test("process interruption, reopen, replay, multi-stage promotion and loss of st
   });
   legacy(db);
   migrate(db);
+  // Enough Sparks for the last rank, which the next save records.
+  db.exec("UPDATE sparks SET spent=9423");
   const initial = inspect(db);
   db.close();
-  // Exit during stage insertion, after the snapshot and best XP have changed.
+  // Exit during rank insertion, after the snapshot and best XP have changed.
   const child = spawnSync(process.execPath, [
     "--input-type=module",
     "-e",
@@ -132,7 +141,7 @@ test("process interruption, reopen, replay, multi-stage promotion and loss of st
  import {saveSnapshot} from "${new URL("./storage.mjs", import.meta.url).href}"
  const db=new DatabaseSync(process.argv[1])
  db.function('interrupt',()=>process.exit(42))
- db.exec("CREATE TEMP TRIGGER stop BEFORE INSERT ON stage_history WHEN NEW.stage='Senior' BEGIN SELECT interrupt(); END")
+ db.exec("CREATE TEMP TRIGGER stop BEFORE INSERT ON rank_history WHEN NEW.rank='Diamond' BEGIN SELECT interrupt(); END")
  saveSnapshot(db,'github:7',{total:20000},400)
  `,
     file,
@@ -143,7 +152,7 @@ test("process interruption, reopen, replay, multi-stage promotion and loss of st
   assert.deepEqual(inspect(db), initial);
   saveSnapshot(db, id, { total: 20000 }, 400);
   const first = inspect(db);
-  assert.equal(first.history.length, 5);
+  assert.equal(first.history.length, 7);
   assert.equal(first.job.due, null);
   saveSnapshot(db, id, { total: 20000 }, 400);
   assert.deepEqual(inspect(db), first);
@@ -151,7 +160,6 @@ test("process interruption, reopen, replay, multi-stage promotion and loss of st
   saveSnapshot(db, id, { total: 1.5 }, 500);
   const reduced = inspect(db);
   assert.equal(JSON.parse(reduced.latest.snapshot).total, 1.5);
-  assert.equal(reduced.pet[0].stage, "Specialist");
   assert.equal(reduced.pet[0].best_half_xp, 40000);
   assert.deepEqual(reduced.history, first.history);
   saveSnapshot(db, id, { total: 20000.5 }, 600);
@@ -168,8 +176,10 @@ test("profile rewards retain their original timestamp across the v3 upgrade", ()
       INSERT INTO public_snapshots VALUES('github:7','{"stars":100,"hasProfile":true}',1200);
       CREATE TABLE profiles(id TEXT PRIMARY KEY);
       INSERT INTO profiles VALUES('github:7');
-      CREATE TABLE pinmons(profile TEXT PRIMARY KEY REFERENCES profiles(id),created_at INTEGER);
-      INSERT INTO pinmons VALUES('github:7',1200);
+      CREATE TABLE pinmons(profile TEXT PRIMARY KEY REFERENCES profiles(id),created_at INTEGER,stage TEXT);
+      INSERT INTO pinmons VALUES('github:7',1200,'Intern');
+      CREATE TABLE stage_history(profile TEXT,stage TEXT,earned_at INTEGER,revealed_at INTEGER);
+      INSERT INTO stage_history VALUES('github:7','Intern',1200,NULL);
       CREATE TABLE unlocks(profile TEXT REFERENCES pinmons(profile),reward TEXT,unlocked_at INTEGER,PRIMARY KEY(profile,reward));
       INSERT INTO unlocks VALUES('github:7','medal',1234);
     `);
@@ -321,7 +331,7 @@ test("only a new player starts with an egg, and nothing undoes a hatched one", (
   assert(!chooseBody(db, nick, "hatch"));
 });
 
-test("elements are learned at each sync, fit the earned stage and stay", (t) => {
+test("elements are learned at each sync, fit the rank and stay", (t) => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
   migrate(db);
@@ -329,21 +339,94 @@ test("elements are learned at each sync, fit the earned stage and stay", (t) => 
   const java = { name: "Java", bytes: 900000, paradigms: ["object-oriented"] },
     haskell = { name: "Haskell", bytes: 200000, paradigms: ["functional"] },
     c = { name: "C", bytes: 300000, paradigms: ["imperative"] };
-  const elements = (total, languages) => {
-    saveSnapshot(db, "github:1", { total, languages }, 500);
+  const rank = (level) =>
+    db
+      .prepare("UPDATE sparks SET spent=? WHERE profile='github:1'")
+      .run(sparks.cost(level));
+  const elements = (languages) => {
+    saveSnapshot(
+      db,
+      "github:1",
+      { total: 0, publicCommits: 1, languages },
+      500,
+    );
     return readOrigin(db, "github:1").elements;
   };
   // Without code there is nothing to learn from yet.
-  assert.deepEqual(elements(0, []), []);
-  // An Intern takes the element of the most recent language.
+  assert.deepEqual(elements([]), []);
+  // Below Silver, it takes the element of the most recent language.
   const all = [
     { ...java, usedAt: 1 },
     { ...haskell, usedAt: 9 },
     { ...c, usedAt: 5 },
   ];
-  assert.deepEqual(elements(0, all), ["water"]);
-  assert.deepEqual(elements(20000, all), ["water", "fire", "earth"]);
-  // Losing XP and languages takes nothing away.
-  assert.deepEqual(elements(0, []), ["water", "fire", "earth"]);
-  assert.deepEqual(elements(0, [java]), ["water", "fire", "earth"]);
+  assert.deepEqual(elements(all), ["water"]);
+  rank(29);
+  assert.deepEqual(elements(all), ["water"]);
+  // The Spark that reaches Silver teaches the next one without a sync.
+  db.prepare("UPDATE sparks SET spent=?").run(sparks.cost(55) - 1);
+  assert.equal(readSparks(db, "github:1", 500).level, 54);
+  spendSpark(db, "github:1", "skyrunner", "silver", 500);
+  assert.deepEqual(readOrigin(db, "github:1").elements, ["water", "fire"]);
+  rank(350);
+  assert.deepEqual(elements(all), ["water", "fire", "earth"]);
+  // Losing languages takes nothing away.
+  assert.deepEqual(elements([]), ["water", "fire", "earth"]);
+  assert.deepEqual(elements([java]), ["water", "fire", "earth"]);
+});
+
+test("ranks replace stages, keep their dates and add to Sparks already spent", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  // The database as version 14 had it.
+  db.exec(`DROP TABLE rank_history;
+ ALTER TABLE pinmons ADD COLUMN stage TEXT NOT NULL DEFAULT '';
+ CREATE TABLE stage_history(profile TEXT NOT NULL REFERENCES pinmons(profile),stage TEXT NOT NULL,
+ earned_at INTEGER NOT NULL,half_xp INTEGER NOT NULL,revealed_at INTEGER,PRIMARY KEY(profile,stage)) STRICT;
+ PRAGMA user_version=14;`);
+  const stages = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
+  for (const [i, stage] of stages.entries()) {
+    const profile = "github:" + (i + 1);
+    db.prepare("INSERT INTO profiles VALUES(?,?)").run(profile, stage);
+    db.prepare("INSERT INTO pinmons VALUES(?,7,1,1,?)").run(profile, stage);
+    // The last stage was not shown yet.
+    for (let at = 0; at <= i; at++)
+      db.prepare("INSERT INTO stage_history VALUES(?,?,?,0,?)").run(
+        profile,
+        stages[at],
+        at,
+        at === i ? null : 50,
+      );
+  }
+  db.exec(`INSERT INTO profiles VALUES('github:9','new');
+ INSERT INTO sparks VALUES('github:2',80,3,4,12,5,1,2),('github:9',80,3,4,12,5,1,2)`);
+  migrate(db);
+  const level = (n) => readSparks(db, "github:" + n, 0).level;
+  assert.deepEqual([1, 2, 3, 4, 5, 9].map(level), [1, 55, 110, 200, 350, 5]);
+  const { spent, balance, commits } = db
+    .prepare("SELECT * FROM sparks WHERE profile='github:2'")
+    .get();
+  assert.deepEqual([spent, balance, commits], [235, 12, 80]);
+  const history = (n) =>
+    db
+      .prepare(
+        "SELECT rank,earned_at,revealed_at FROM rank_history WHERE profile=? ORDER BY rowid",
+      )
+      .all("github:" + n)
+      .map(Object.values);
+  assert.deepEqual(history(3), [
+    ["Unranked", 0, 50],
+    ["Iron", 1, 50],
+    ["Silver", 1, 50],
+    ["Gold", 2, null],
+    ["Platinum", 2, null],
+  ]);
+  assert.deepEqual(history(5).at(-1), ["Master", 4, null]);
+  assert.deepEqual(history(9), []);
+  // The first sync after the upgrade counts from here and changes no level.
+  saveSnapshot(db, "github:3", { total: 0, publicCommits: 9 }, 60);
+  assert.equal(level(3), 110);
+  assert.equal(history(3).length, 5);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });

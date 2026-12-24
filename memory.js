@@ -59,8 +59,7 @@ function carriedLook() {
 function carryForm(data) {
   const { look } = carriedLook();
   if (!look) return;
-  const next = data.thresholds?.[forms.indexOf(look.stage) + 1];
-  data.carried = { ...look, remaining: next ? next - look.total : 0 };
+  data.carried = look;
   data.genetics = look.genetics;
   data.traits = look.traits;
   data.origin = look.origin;
@@ -148,7 +147,7 @@ function memoryTile(title, card, mine = false) {
   tile.querySelector("div").innerHTML = !card.pet
     ? ""
     : card.look
-      ? pinmonLook.of(forms.indexOf(card.look.stage), card.look)
+      ? pinmonLook.of(rankBody(pingitSparks.rankAt(card.look.level)), card.look)
       : mine
         ? poseArt(currentStage)
         : pinmonArt.svg(0);
@@ -156,9 +155,11 @@ function memoryTile(title, card, mine = false) {
   tile.querySelector("strong").textContent = pet
     ? "Care level " + (1 + Math.floor(pet.xp / 5))
     : "No pet yet";
-  const form = card.look?.stage ?? (mine ? forms[currentStage] : null);
+  const level = mine ? sparkView()?.level : card.look?.level;
   tile.querySelector("p").textContent = [
-    ...(pet && form ? [form + " form"] : []),
+    ...(pet && level
+      ? [rankName(pingitSparks.rankAt(level)) + " · Lv " + level]
+      : []),
     ...(pet
       ? [
           pet.food + " snacks · " + pet.points + " skill pts",

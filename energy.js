@@ -19,13 +19,23 @@ function readLocalSparks() {
     return pingitSparks.start();
   }
 }
+// A nickname that loaded a Memory Card goes on from the level on the card.
+function guestView(state) {
+  const { look } = carriedLook();
+  const spent = state.spent + pingitSparks.cost(look?.level ?? 1);
+  return pingitSparks.view({ ...state, spent }, today());
+}
 // Null until the server has answered once.
 const sparkView = () =>
   !account
     ? null
     : account.verified
       ? (snapshot?.sparks ?? null)
-      : pingitSparks.view(readLocalSparks(), today());
+      : guestView(readLocalSparks());
+const currentRank = () => sparkView()?.rank ?? 0;
+const rankName = (rank = currentRank()) => pingitSparks.ranks[rank][0];
+// Ranks share five bodies.
+const rankBody = (rank = currentRank()) => pingitSparks.ranks[rank][2];
 const nextRank = (level) => pingitSparks.ranks.find(([, from]) => from > level);
 function levelSummary() {
   const view = sparkView();
@@ -75,7 +85,8 @@ function showSparks() {
 // repeats it, so that Spark is not taken twice.
 const receipts = {};
 async function useSpark(game) {
-  const owner = account;
+  const owner = account,
+    rank = currentRank();
   let result;
   if (!owner.verified) {
     const state = readLocalSparks();
@@ -85,8 +96,8 @@ async function useSpark(game) {
       return null;
     }
     localStorage.setItem(localSparks(), JSON.stringify(next));
-    result = pingitSparks.view(next, today());
-    result.gained = result.level - pingitSparks.level(state.spent);
+    result = guestView(next);
+    result.gained = result.level - guestView(state).level;
   } else {
     receipts[game] ??= crypto.randomUUID();
     const response = await fetch(
@@ -107,5 +118,7 @@ async function useSpark(game) {
       snapshot.sparks = result ?? { ...snapshot.sparks, balance: 0, free: 0 };
   }
   showSparks();
+  // A new rank can change the body, its elements and the history.
+  if (result?.rank > rank) loadSync();
   return result;
 }
