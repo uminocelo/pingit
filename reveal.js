@@ -28,7 +28,6 @@ function updateAvatar(stage) {
   if (art === header) return;
   header = art;
   avatar.innerHTML = art;
-  mascot.src = "data:image/svg+xml," + encodeURIComponent(art);
 }
 
 let checking = false,

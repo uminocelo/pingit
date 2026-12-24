@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The home menu looks more like a PS3: smooth ribbons of light, new background
+  colors and rounder icons. The Pingit name left the corner of the menu.
 - The Language atlas is now a small 3D planet. Walk your pinmon to six stops, or
   ask Maxi to guide you. The list is still available.
 - Pinmon has a full 3D body on the planet, with its own ears, eyes, shape,
@@ -15,7 +17,7 @@
   **Egg**. XP, stage, badges and your pet stay the same. You can also load your
   egg file from the [Incubator](https://github.com/uminocelo/pingit-incubator).
 - Move your pet and best score to another browser with a Memory Card file,
-  under Games. You can switch back to the save you replaced.
+  under **Settings**. You can switch back to the save you replaced.
 - A card also carries pinmon's evolved form, so a nickname can show it. Files
   are encrypted by the server and do not open if edited. Pingits that share a
   `CARD_KEY` accept each other's cards.

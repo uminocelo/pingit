@@ -317,7 +317,9 @@ try {
     await press(B);
     assert.equal(await page.evaluate(() => world.open), false);
 
-    await press(DOWN);
+    // The Memory Card is the last item in Settings, three categories left.
+    for (let i = 0; i < 3; i++) await press(LEFT);
+    for (let i = 0; i < 4; i++) await press(DOWN);
     assert.equal(await item(), "Memory Card");
     await press(A);
     const inHub = () => page.evaluate(() => document.activeElement.id);
@@ -1124,7 +1126,8 @@ try {
     assert.equal(await first.locator("#memory-save").isDisabled(), true);
     await first.keyboard.press("Escape");
     await putSave(first, "github:6", 42, ["888", "999"], 120);
-    for (let i = 0; i < 3; i++) await first.keyboard.press("ArrowDown");
+    for (let i = 0; i < 3; i++) await first.keyboard.press("ArrowLeft");
+    for (let i = 0; i < 4; i++) await first.keyboard.press("ArrowDown");
     await first.keyboard.press("Enter");
     const saving = first.waitForEvent("download");
     await first.locator("#memory-save").click();
