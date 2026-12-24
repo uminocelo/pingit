@@ -9,10 +9,11 @@ const home = q("main"),
   modal = q("dialog");
 const art = {
   Settings:
-    "M5 9h54v5H5zM5 29h54v5H5zM5 49h54v5H5zM16 4h10v15H16zM40 24h10v15H40zM20 44h10v15H20z",
+    "M8 10H14.7V16H8A3 3 0 0 1 8 10M27.3 10H56A3 3 0 0 1 56 16H27.3ZM14 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0M8 29H38.7V35H8A3 3 0 0 1 8 29M51.3 29H56A3 3 0 0 1 56 35H51.3ZM38 32a7 7 0 1 0 14 0a7 7 0 1 0-14 0M8 48H18.7V54H8A3 3 0 0 1 8 48M31.3 48H56A3 3 0 0 1 56 54H31.3ZM18 51a7 7 0 1 0 14 0a7 7 0 1 0-14 0",
   Profile: "M20 18a12 12 0 1 0 24 0a12 12 0 1 0-24 0M6 56Q6 33 32 33T58 56Z",
   pinmon:
-    "M8 10h6v6h6v6h24v-6h6v-6h6v20h4v14h-6v6h-8v6h-8v-6H26v6h-8v-6h-8v-6H4V30h4zM15 29v13h34V29zM22 31h4v8h-4zM38 31h4v8h-4z",
+    "M12 27V11Q12 4 18 8L27 15H37L46 8Q52 4 52 11V27Q60 30 60 39Q60 48 50 49Q46 59 32 59Q18 59 14 49Q4 48 4 39Q4 30 12 27M21 27Q15 27 15 33V38Q15 44 21 44H43Q49 44 49 38V33Q49 27 43 27ZM21 35.5a3 4.5 0 1 0 6 0a3 4.5 0 1 0-6 0M37 35.5a3 4.5 0 1 0 6 0a3 4.5 0 1 0-6 0",
+  Card: "M14 4H42L54 16V56Q54 60 50 60H14Q10 60 10 56V8Q10 4 14 4M18 11V23H23V11ZM27 11V23H32V11ZM36 11V23H41V11ZM18 34V52H46V34Z",
   Games:
     "M3 44L8 19Q11 8 24 15H40Q53 8 56 19L61 44Q63 61 51 51L42 41H22L13 51Q1 61 3 44M12 26v4h5v5h4v-5h5v-4h-5v-5h-4v5zM41 31a3 3 0 1 0 6 0a3 3 0 1 0-6 0M48 24a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
   Records:
@@ -129,6 +130,12 @@ const groups = {
         }
       },
     ],
+    [
+      "Memory Card",
+      "Card",
+      () => (account ? onlineSummary() : "Move your pet to another browser"),
+      () => openMemory(),
+    ],
   ],
   Profile: [
     ["GitHub account", "Profile", () => accountLabel, accountAction],
@@ -180,12 +187,6 @@ const groups = {
       () => (location.hash = "skyrunner"),
     ],
     ["Language atlas", "Star", () => "Explore five regions", () => openWorld()],
-    [
-      "Memory Card",
-      "Heart",
-      () => (account ? onlineSummary() : "Move your pet to another browser"),
-      () => openMemory(),
-    ],
   ],
   Records: [
     ["Skyrunner", "Records", read("record")],
@@ -347,71 +348,81 @@ setInterval(() => {
 const canvas = q("canvas"),
   ctx = canvas.getContext("2d");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+// Silk ribbons: two edges that drift apart and cross, so each one twists.
+// Height, fold depth, speed and brightness.
+const ribbons = [
+  [0.7, 0.13, 0.5, 0.5],
+  [0.66, 0.09, 0.8, 0.8],
+  [0.68, 0.05, 1.1, 1],
+];
+const threads = 9;
 let frame;
+function wave(u, t, [height, fold, speed], side) {
+  const middle =
+    0.085 * Math.cos(5 * u + 0.6 + 0.4 * Math.sin(t * 0.5 * speed)) +
+    0.025 * Math.sin(8 * u - t * speed + fold * 40);
+  const width = fold * Math.sin(3.4 * u + t * 0.6 * speed + fold * 60);
+  return height + middle + side * width;
+}
 function animate() {
   cancelAnimationFrame(frame);
   if (!active || document.hidden) return;
   const still = reduced.matches || home.classList.contains("static");
   const t = still ? 0 : performance.now() / 2400;
   const w = innerWidth,
-    h = innerHeight;
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
+    h = innerHeight,
+    ratio = Math.min(devicePixelRatio || 1, 2);
+  if (
+    canvas.width !== Math.round(w * ratio) ||
+    canvas.height !== Math.round(h * ratio)
+  ) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
   }
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
   ctx.globalCompositeOperation = "lighter";
-  for (let i = 0; i < 12; i++) {
-    const phase = i * 2.4 + t * 0.55;
-    const y = h * (0.64 + 0.026 * Math.sin(phase));
-    const line = new Path2D();
-    for (let x = -8; x <= w + 8; x += 4) {
-      const u = x / w;
-      line.lineTo(
-        x,
-        y +
-          h *
-            (0.09 * Math.cos(5 * u + 0.6 + 0.28 * Math.sin(t * 0.5)) +
-              0.032 * Math.sin(6 * u + phase)),
-      );
-    }
-    for (let j = 0; j < 14; j++) {
-      ctx.setTransform(1, 0, 0, 1, 0, j * j * 0.32);
-      ctx.lineWidth = 1 + j * 0.7;
-      ctx.strokeStyle = "rgba(200,199,255," + 0.063 / (1 + j * 0.43) + ")";
+  const step = Math.max(8, w / 120);
+  for (const ribbon of ribbons) {
+    const glow = ribbon[3];
+    const edge = (path, side, back) => {
+      for (let x = -step; x <= w + step; x += step) {
+        const at = back ? w - x : x;
+        path.lineTo(at, h * wave(at / w, t, ribbon, side));
+      }
+    };
+    const sheet = new Path2D();
+    edge(sheet, -1);
+    edge(sheet, 1, true);
+    const shade = ctx.createLinearGradient(0, h * 0.45, 0, h * 0.95);
+    shade.addColorStop(0, `rgba(255,255,255,${0.17 * glow})`);
+    shade.addColorStop(1, `rgba(255,255,255,${0.02 * glow})`);
+    ctx.fillStyle = shade;
+    ctx.fill(sheet);
+    for (let i = 0; i < threads; i++) {
+      const side = (i / (threads - 1)) * 2 - 1;
+      const line = new Path2D();
+      edge(line, side);
+      const rim = Math.abs(side) === 1;
+      ctx.lineWidth = rim ? 1.4 : 0.7;
+      ctx.strokeStyle = `rgba(255,255,255,${(rim ? 0.34 : 0.07) * glow})`;
       ctx.stroke(line);
     }
   }
-  ctx.resetTransform();
-  for (let i = 1; i < 460; i++) {
-    const x = w * ((i * 0.618 + t * 0.009) % 1);
+  // Soft round dust that twinkles along the ribbons.
+  ctx.fillStyle = "white";
+  for (let i = 1; i < 170; i++) {
+    const u = (i * 0.618 + t * 0.006 * (1 + (i % 3))) % 1;
     const y =
-      h *
-      (0.64 +
-        0.11 * Math.cos((5 * x) / w + 0.6 + 0.28 * Math.sin(t * 0.5)) +
-        0.17 * Math.sin(i * 34) * Math.sin(i));
-    ctx.fillStyle = "rgba(255,245,255," + (0.28 + 0.27 * Math.sin(i + t)) + ")";
-    ctx.fillRect(x, y, i % 7 ? 1 : 2, i % 7 ? 1 : 2);
+      wave(u, t, ribbons[i % 3], 0) + 0.15 * Math.sin(i * 34) * Math.sin(i);
+    ctx.globalAlpha = 0.32 + 0.3 * Math.sin(i + t * 2.2);
+    ctx.beginPath();
+    ctx.arc(w * u, h * y, i % 9 ? 0.8 : 1.6, 0, 7);
+    ctx.fill();
   }
-  if (!still) {
-    const cycle = t % 10;
-    if (cycle < 2) {
-      ctx.globalAlpha = 0.28 * Math.sin((cycle * Math.PI) / 2);
-      ctx.drawImage(mascot, w * 0.78, h * 0.74 + 8 * Math.sin(t * 6), 54, 54);
-      ctx.globalAlpha = 1;
-    }
-    frame = requestAnimationFrame(animate);
-  }
+  ctx.globalAlpha = 1;
+  if (!still) frame = requestAnimationFrame(animate);
 }
-const mascot = new Image();
-mascot.src =
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    icon("pinmon").replace(
-      "<svg",
-      '<svg xmlns="http://www.w3.org/2000/svg" fill="white" width="64" height="64"',
-    ),
-  );
 function toggleHome(visible) {
   active = visible;
   // The press that left a game must not also act on the menu.

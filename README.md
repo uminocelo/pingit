@@ -291,7 +291,7 @@ postcard, so never rename one. `GET /api/atlas?routes` returns them all.
 
 ## Memory Card
 
-**Games → Memory Card** moves your pet to another browser, computer or
+**Settings → Memory Card** moves your pet to another browser, computer or
 Pingit without an account. **Save to a file** downloads a small card with the
 pet, its claimed events, your Skyrunner best and your postcards. Sign in on
 the other browser and choose **Load a file**.
