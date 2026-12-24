@@ -133,16 +133,19 @@ export function publicDataClient(token, request = fetch) {
           name: row.name,
           fork: row.fork,
           stars: row.stargazers_count,
+          ...(Number.isFinite(Date.parse(row.pushed_at))
+            ? { pushedAt: Date.parse(row.pushed_at) }
+            : {}),
         };
       });
     return { repositories, nextPage: rows.length === 100 ? page + 1 : null };
   }
 
-  async function collectRepositories(login, expectedId = null) {
+  async function collectRepositories(login, expectedId = null, cache = null) {
     if (typeof login !== "string" || !login)
       throw Error("Provide a GitHub username");
     const owner = login.toLowerCase();
-    const seen = new Set();
+    const originals = new Map();
     const totals = new Map();
     let stars = 0,
       hasPages = false,
@@ -156,13 +159,21 @@ export function publicDataClient(token, request = fetch) {
         expectedId,
       );
       for (const repo of repositories) {
-        if (repo.fork || seen.has(repo.id)) continue;
-        reserve(expectedId, "core");
-        seen.add(repo.id);
+        if (repo.fork || originals.has(repo.id)) continue;
+        originals.set(repo.id, repo);
         stars += repo.stars;
         const name = repo.name.toLowerCase();
         hasPages ||= name === owner + ".github.io";
         hasProfile ||= name === owner;
+      }
+      page = nextPage;
+    }
+    // The listing is complete, so anything missing from it is no longer public.
+    cache?.keep([...originals.keys()]);
+    for (const repo of originals.values()) {
+      let languages = repo.pushedAt && cache?.get(repo.id, repo.pushedAt);
+      if (!languages) {
+        reserve(expectedId, "core");
         // Only follow names validated on the owner's public listing. A failed
         // language lookup invalidates this collection instead of losing XP.
         const usage = await get(
@@ -176,18 +187,22 @@ export function publicDataClient(token, request = fetch) {
         );
         if (!usage || typeof usage !== "object" || Array.isArray(usage))
           throw Error("Unexpected languages response");
+        languages = {};
         for (const [label, bytes] of Object.entries(usage)) {
           if (!Number.isSafeInteger(bytes) || bytes < 0)
             throw Error("Invalid language bytes");
           const canonical = programming.get(label.toLowerCase());
           if (!canonical || !bytes) continue;
-          const total = (totals.get(canonical) || 0) + bytes;
-          if (!Number.isSafeInteger(total))
-            throw Error("Language total out of range");
-          totals.set(canonical, total);
+          languages[canonical] = (languages[canonical] || 0) + bytes;
         }
+        if (repo.pushedAt) cache?.set(repo.id, repo.pushedAt, languages);
       }
-      page = nextPage;
+      for (const [label, bytes] of Object.entries(languages)) {
+        const total = (totals.get(label) || 0) + bytes;
+        if (!Number.isSafeInteger(total))
+          throw Error("Language total out of range");
+        totals.set(label, total);
+      }
     }
     // Profile-repository XP is independent of the optional README badge.
     let hasReadme = false;
@@ -214,7 +229,7 @@ export function publicDataClient(token, request = fetch) {
     const languageBytes = Object.fromEntries(totals);
     const languages = rankLanguages(languageBytes);
     return {
-      repositories: seen.size,
+      repositories: originals.size,
       stars,
       hasPages,
       hasProfile,

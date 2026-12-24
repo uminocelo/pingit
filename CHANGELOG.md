@@ -5,6 +5,10 @@
 - Climb three new Skyrunner routes: Iron peaks, Message isles and Lambda
   heights. Each has its own postcard in the new Records gallery. Existing
   Three skies postcards are kept.
+- Large accounts sync reliably. An interrupted sync continues where it
+  stopped, and later syncs fetch only repositories that changed.
+- The database moves to schema 8. Back it up before upgrading, since older
+  versions cannot open it.
 
 ## v0.2.0 · Controllers and public hosting
 

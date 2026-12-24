@@ -1,6 +1,6 @@
 import { deriveGenetics } from "./evolution/genetics.mjs";
 import { stages, languageTraits } from "./evolution/progression.mjs";
-import { migrate, saveSnapshot } from "./storage.mjs";
+import { languageCache, migrate, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
 const nicknameQueue = 50;
@@ -18,7 +18,7 @@ export function createSync(db, client, now = Date.now) {
     db.prepare(`INSERT INTO evolution_cache(profile,due,cooldown) VALUES(?,?,?)
  ON CONFLICT(profile) DO UPDATE SET due=excluded.due,cooldown=excluded.cooldown,failure=NULL,attempts=0`);
   const next =
-    db.prepare(`SELECT c.profile,p.login,c.attempts FROM evolution_cache c JOIN profiles p ON p.id=c.profile
+    db.prepare(`SELECT c.profile,p.login,c.attempts,c.failure FROM evolution_cache c JOIN profiles p ON p.id=c.profile
  WHERE c.due<=? ORDER BY c.profile LIKE 'github:%' DESC,c.due LIMIT 1`);
   const queued = db.prepare(
     "SELECT count(*) AS n FROM evolution_cache WHERE due IS NOT NULL AND profile LIKE 'nickname:%'",
@@ -27,7 +27,7 @@ export function createSync(db, client, now = Date.now) {
   const full = (profile) =>
     !profile.startsWith("github:") && queued.get().n >= nicknameQueue;
   const failure = db.prepare(
-    "UPDATE evolution_cache SET due=?,attempts=attempts+1,failure=? WHERE profile=?",
+    "UPDATE evolution_cache SET due=?,attempts=attempts+?,failure=? WHERE profile=?",
   );
   const defer = db.prepare("UPDATE github_pause SET until=?");
   let active = null;
@@ -163,6 +163,7 @@ export function createSync(db, client, now = Date.now) {
     const job = next.get(now());
     if (!job) return;
     const { login, profile, attempts } = job;
+    const cache = languageCache(db, profile, now, job.failure !== null);
     active = profile;
     const started = now();
     let outcome = "success";
@@ -171,7 +172,7 @@ export function createSync(db, client, now = Date.now) {
         ? Number(profile.slice(7))
         : null;
       const history = await client.collectCommits(login, now(), expected);
-      const repos = await client.collectRepositories(login, expected);
+      const repos = await client.collectRepositories(login, expected, cache);
       const input = { ...history, ...repos };
       const { xp, total, stage, remaining, languages } = evaluate(input);
       const snapshot = { ...input, xp, total, stage, remaining, languages };
@@ -192,8 +193,12 @@ export function createSync(db, client, now = Date.now) {
       );
       if (limited) defer.run(waitUntil);
       outcome = limited || error.reserved ? "rate-limit" : "incomplete";
+      // Large accounts may need several rate limit windows. Pauses that still
+      // made progress do not use up a retry.
+      const advanced = (limited || error.reserved) && cache.saved > 0;
       failure.run(
-        retryable && attempts < 2 ? waitUntil : null,
+        retryable && (advanced || attempts < 2) ? waitUntil : null,
+        advanced ? 0 : 1,
         outcome,
         profile,
       );

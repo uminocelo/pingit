@@ -12,6 +12,7 @@ import { createSync } from "./sync.mjs";
 import { evaluate, publicDataClient } from "./public-data.mjs";
 import {
   deleteProfile,
+  languageCache,
   migrate,
   purgeNicknames,
   retainNickname,
@@ -76,6 +77,7 @@ function populate(db, id, login) {
     languageBytes: { Go: 1 },
   };
   saveSnapshot(db, id, { ...data, ...evaluate(data) }, Date.now());
+  languageCache(db, id).set(1, 1, { Go: 1 });
   if (id.startsWith("github:"))
     db.prepare("INSERT INTO sharing VALUES(?,?,1,1)").run(
       id,
