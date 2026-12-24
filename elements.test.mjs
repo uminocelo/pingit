@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createLanguageRanker } from "./evolution/progression.mjs";
-import { pinmonGenes as genes } from "./pinmon-core/index.mjs";
+import sparks from "./sparks.js";
+import { pinmonElements as teacher } from "./pinmon-core/index.mjs";
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const rank = createLanguageRanker(
   JSON.parse(read("./evolution/languages.json")),
 );
-const learn = (bytes, known, stage = 1) => [
-  ...genes.learn(rank(bytes), known, stage),
+const learn = (bytes, known, room = 2) => [
+  ...teacher.learn(rank(bytes), known, room),
 ];
 test("languages teach the element of their paradigms", () => {
   for (const [language, expected] of Object.entries({
@@ -47,40 +48,40 @@ test("an element needs a tenth of the code or 100 KB", () => {
     "water",
   ]);
 });
-test("the stage limits how many elements fit", () => {
+test("the rank limits how many elements fit", () => {
   const all = { Java: 500, C: 400, Haskell: 300, JavaScript: 200, SQL: 190 };
   const order = ["fire", "earth", "water", "wind", "spirit"];
-  for (const [stage, count] of [1, 2, 3, 5, 5].entries())
-    assert.deepEqual(learn(all, [], stage), order.slice(0, count));
-  // Evolving makes room for the elements that were waiting.
-  assert.deepEqual(learn(all, ["water", "spirit"], 1), ["water", "spirit"]);
-  assert.deepEqual(learn(all, ["water", "spirit"], 2), [
+  for (const [, , room] of sparks.ranks)
+    assert.deepEqual(learn(all, [], room), order.slice(0, room));
+  // A better rank makes room for the elements that were waiting.
+  assert.deepEqual(learn(all, ["water", "spirit"], 2), ["water", "spirit"]);
+  assert.deepEqual(learn(all, ["water", "spirit"], 3), [
     ...["water", "spirit", "fire"],
   ]);
-  // A lower stage never takes an element away.
-  assert.deepEqual(learn(all, order, 0), order);
+  // A lower rank never takes an element away.
+  assert.deepEqual(learn(all, order, 1), order);
 });
-test("an Intern starts with the most recent language", () => {
-  const code = (stage, days, known) => [
-    ...genes.learn(
+test("a new pinmon starts with the most recent language", () => {
+  const code = (room, days, known) => [
+    ...teacher.learn(
       rank({ Java: 9000, Haskell: 50, HTML: 10 }).map((language) => ({
         ...language,
         usedAt: days[language.name],
       })),
       known,
-      stage,
+      room,
     ),
   ];
   const haskell = { Java: 1, Haskell: 2, HTML: 3 };
   // HTML is newer, but it teaches no element.
-  assert.deepEqual(code(0, haskell), ["water"]);
-  assert.deepEqual(code(0, { ...haskell, Java: 4 }), ["fire"]);
+  assert.deepEqual(code(1, haskell), ["water"]);
+  assert.deepEqual(code(1, { ...haskell, Java: 4 }), ["fire"]);
   // Languages from the same day, or without a date, compare by size.
-  assert.deepEqual(code(0, { Java: 2, Haskell: 2 }), ["fire"]);
-  assert.deepEqual(code(0, {}), ["fire"]);
-  // From Junior on, the largest language comes first.
-  assert.deepEqual(code(1, haskell), ["fire"]);
-  // An Intern keeps the first element, and a Junior adds the next.
-  assert.deepEqual(code(0, { ...haskell, Java: 4 }, ["water"]), ["water"]);
-  assert.deepEqual(code(1, haskell, ["water"]), ["water", "fire"]);
+  assert.deepEqual(code(1, { Java: 2, Haskell: 2 }), ["fire"]);
+  assert.deepEqual(code(1, {}), ["fire"]);
+  // From Silver on, the largest language comes first.
+  assert.deepEqual(code(2, haskell), ["fire"]);
+  // A new pinmon keeps the first element, and Silver adds the next.
+  assert.deepEqual(code(1, { ...haskell, Java: 4 }, ["water"]), ["water"]);
+  assert.deepEqual(code(2, haskell, ["water"]), ["water", "fire"]);
 });

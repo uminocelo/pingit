@@ -88,9 +88,9 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     (await (await get("/api/pinmon", sid)).json()).origin;
   const born = await originOf(verified);
   assert.equal(born.id, 123);
-  // A new player starts with an egg, and has nothing to choose.
-  assert.equal(born.hatched, true);
-  assert.equal(born.asked, true);
+  // A new player never had another body, so there is no change to show.
+  assert.equal(born.met, true);
+  assert.equal(born.element, null);
   assert.equal(born.created, Date.UTC(2011, 0, 25, 18, 44, 36));
   assert.equal((await get("/api/evolution")).status, 401);
   assert.equal((await get("/api/evolution/refresh", verified)).status, 405);
@@ -244,8 +244,10 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   db.close();
   const mine = await cards("seal", forged, verified, "github:123");
   const lent = await (await cards("open", await mine.text())).json();
-  const { asked, ...lentOrigin } = { ...born, elements: ["water"] };
+  const known = { ...born, elements: ["water"], element: "water" };
+  const { met, ...lentOrigin } = known;
   assert.deepEqual(lent.look.origin, lentOrigin);
+  assert.equal(lent.look.armor.head, "functional");
   const passed = await cards("seal", JSON.stringify(lent));
   const again = await (await cards("open", await passed.text())).json();
   assert.deepEqual(again.look, lent.look);
@@ -359,7 +361,7 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   const renamed = await oauth();
   assert.equal((await session(renamed)).saveKey, "github:123");
   // Signing in again, renaming, restarting or a missing date keep the origin.
-  assert.deepEqual(await originOf(renamed), { ...born, elements: ["water"] });
+  assert.deepEqual(await originOf(renamed), known);
   assert.equal((await session(verified)).login, login);
   await get("/auth/logout", verified, "");
   assert.equal(await session(verified), null);

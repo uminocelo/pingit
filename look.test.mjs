@@ -2,31 +2,59 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import art from "./sprite.js";
 import {
   files,
-  pinmonGenes as genes,
+  pinmonArmor as armor,
   pinmonPicture as picture,
+  pinmonSkeleton as skeleton,
 } from "./pinmon-core/index.mjs";
 import { createSharing, pinmonLook as look } from "./sharing.mjs";
 import { migrate } from "./storage.mjs";
-const player = (id) => ({ id, created: 1767225600000 });
-test("only a hatched player leaves the first pinmon", () => {
-  const origin = { ...player(9), elements: ["wind"], polyglot: false };
-  for (const given of [undefined, null, {}, { origin: null }, { origin }])
-    assert.equal(look.of(1, given), art.svg(1));
-  const hatched = { origin: { ...origin, hatched: true } };
-  // Without the creation date there is no body to draw yet.
-  const waiting = { origin: { ...hatched.origin, created: null } };
-  assert.equal(look.of(1, waiting), art.svg(1));
-  assert.equal(
-    look.of(1, hatched),
-    picture.svg(1, genes.create(origin), ["wind"]),
-  );
-  assert.notEqual(look.of(1, hatched, "land"), look.of(1, hatched));
+const origin = {
+  ...{ id: 9, created: 1767225600000 },
+  ...{ elements: ["fire", "wind"], element: "wind" },
+};
+const sets = { head: "systems", arms: "data", legs: "web" };
+
+test("everyone is a robot, and nobody else has the one of a GitHub account", () => {
+  const starter = look.of(1);
+  // Without the creation date there is no skeleton to draw yet.
+  for (const given of [null, {}, { origin: null }])
+    assert.equal(look.of(1, given), starter);
+  assert.equal(look.genes({ ...origin, created: null }), look.genes(null));
+  assert.deepEqual(look.genes(origin), skeleton.create(origin));
+  assert.notEqual(look.of(1, { origin }), starter);
+  assert.notEqual(look.of(1, { origin }, "land"), look.of(1, { origin }));
 });
 
-test("a public card shows a hatched pinmon and none of its origin", () => {
+test("the element medal colors the armor, and languages give its shape", () => {
+  const { element, wears } = look.wear({ origin, armor: sets });
+  assert.equal(element, "wind");
+  assert.deepEqual(wears, armor.dress(sets, "wind"));
+  assert.notEqual(
+    look.of(4, { origin, armor: sets }),
+    look.of(4, { origin: { ...origin, element: "fire" }, armor: sets }),
+  );
+  assert.equal(look.wear({}).element, "neutral");
+});
+
+test("each match skill shows in its own place, and free places stay free", () => {
+  const { skills } = look.wear({
+    skills: { equipped: ["", "off-note", "", "fire-burst"] },
+  });
+  assert.deepEqual(Object.keys(skills), ["right", "legs"]);
+  assert.equal(skills.right[0], "bard");
+  assert.equal(skills.legs[0], "fire");
+  assert.deepEqual(look.wear({ skills: { equipped: ["nothing"] } }).skills, {});
+  assert.equal(
+    look.of(2, { origin, armor: sets, skills: null }),
+    picture.svg(2, skeleton.create(origin), {
+      ...look.wear({ origin, armor: sets }),
+    }),
+  );
+});
+
+test("a public card shows the robot and none of its origin", () => {
   const db = new DatabaseSync(":memory:");
   migrate(db);
   const slug = "a".repeat(24),
@@ -34,7 +62,7 @@ test("a public card shows a hatched pinmon and none of its origin", () => {
       id: 918273645,
       created: 1767225600000,
       elements: ["fire"],
-      hatched: true,
+      element: "fire",
     };
   db.exec("INSERT INTO profiles VALUES('github:918273645','tester')");
   db.prepare("INSERT INTO sharing(profile,slug,handle,xp) VALUES(?,?,0,0)").run(
@@ -55,7 +83,7 @@ test("a public card shows a hatched pinmon and none of its origin", () => {
     (status, body) => (card = [status, body]),
   );
   assert.equal(card[0], 200);
-  const paths = look.of(1, { origin }).replace(/^<svg [^>]+>/, "");
+  const paths = look.of(2, { origin }).replace(/^<svg [^>]+>/, "");
   assert.ok(card[1].includes(paths));
   assert.doesNotMatch(card[1], /918273645|1767225600000/);
 });
@@ -69,5 +97,6 @@ test("the menu loads the shared scripts in their order, before it uses them", ()
     shared,
   );
   assert(scripts.indexOf(shared.at(-1)) < scripts.indexOf("look.js"));
+  assert(scripts.indexOf("skills.js") < scripts.indexOf("look.js"));
   assert(scripts.indexOf("look.js") < scripts.indexOf("reveal.js"));
 });

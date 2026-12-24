@@ -149,6 +149,13 @@ test("element skills need the element, and four skills fit in a match", (t) => {
   known("fire");
   assert.equal(choose({ learned: ["puddle"] }), null);
   assert.ok(choose({ learned: ["fire-burst"], equipped: ["fire-burst"] }));
+  // An empty name keeps a place free, so a skill can go on any part.
+  const legs = ["", "", "", "fire-burst"];
+  assert.deepEqual(
+    choose({ learned: ["fire-burst"], equipped: legs }).equipped,
+    legs,
+  );
+  assert.equal(choose({ equipped: ["", "", "", "", ""] }), null);
   assert.equal(choose({ equipped: ["fire-burst"] }), null);
   assert.equal(choose({ learned: ["picnic"], equipped: ["picnic"] }), null);
   known("fire", "water", "wind", "earth", "spirit");
@@ -208,4 +215,13 @@ test("GitHub habits offer three classes, and each class has its player", () => {
   assert.notDeepEqual(offerClasses({}, 1), offerClasses({}, 5));
   // Sorting is the same on every sync.
   assert.deepEqual(offerClasses(typical, 7), offerClasses(typical, 7));
+});
+
+test("a match skill takes the first free place, and leaves it empty", () => {
+  const { take, drop } = skills;
+  assert.deepEqual(take([], "a"), ["a", "", "", ""]);
+  assert.deepEqual(take(["", "b"], "a"), ["a", "b", "", ""]);
+  const full = ["a", "b", "c", "d"];
+  assert.deepEqual(take(full, "e"), full);
+  assert.deepEqual(drop(full, ["b", "d"]), ["a", "", "c", ""]);
 });

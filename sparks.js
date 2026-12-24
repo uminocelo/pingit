@@ -11,16 +11,16 @@ const pingitSparks = (() => {
   // no last level.
   const cost = (level) => Math.ceil((level * level - 1) / 13);
   const level = (spent) => Math.floor(Math.sqrt(1 + 13 * spent));
-  // Each rank, the level it starts at and which of the five bodies it wears.
+  // Each rank, the level it starts at and how many elements fit.
   // Levels never go down, so a rank is never lost.
   const ranks = [
-    ["Unranked", 1, 0],
-    ["Iron", 30, 0],
-    ["Silver", 55, 1],
-    ["Gold", 70, 1],
-    ["Platinum", 110, 2],
-    ["Diamond", 200, 3],
-    ["Master", 350, 4],
+    ["Unranked", 1, 1],
+    ["Iron", 30, 1],
+    ["Silver", 55, 2],
+    ["Gold", 70, 2],
+    ["Platinum", 110, 3],
+    ["Diamond", 200, 5],
+    ["Master", 350, 5],
   ];
   const rankAt = (level) => ranks.findLastIndex(([, from]) => level >= from);
   const start = () => ({

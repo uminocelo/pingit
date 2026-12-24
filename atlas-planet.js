@@ -162,11 +162,11 @@ function showPlanet() {
       if (spot) planet.travel(spot);
     };
   }
+  const look = myLook();
   planet.dress(
     currentStage,
-    snapshot?.genetics,
-    pinmonLook.body(snapshot?.origin),
-    snapshot?.origin?.elements,
+    pinmonLook.genes(look.origin),
+    pinmonLook.wear(look),
   );
   planetScreen = element("div", "");
   planetScreen.className = "planet";

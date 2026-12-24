@@ -1,24 +1,24 @@
 import { randomBytes, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { pinmonGenes, pinmonPicture } from "./pinmon-core/index.mjs";
-import pinmonArt from "./sprite.js";
+import * as core from "./pinmon-core/index.mjs";
 import sparks from "./sparks.js";
+import skills from "./skills.js";
 
 // The hub's own script chooses the pinmon, so a public card shows the same one.
 const chooser = readFileSync(new URL("look.js", import.meta.url), "utf8");
 export const pinmonLook = vm.runInThisContext(
-  `(pinmonArt, pinmonGenes, pinmonPicture) => { ${chooser}\nreturn pinmonLook; }`,
+  `({ pinmonSkeleton, pinmonArmor, pinmonPicture }, pingitSkills) => { ${chooser}\nreturn pinmonLook; }`,
   { filename: "look.js" },
-)(pinmonArt, pinmonGenes, pinmonPicture);
+)(core, skills);
 
 // Only this projection can reach either public renderer. The sprite is
 // generated from fixed pixel shapes and palette values, never profile markup.
 function display(pinmon, login, settings) {
-  const [rank, , body] = sparks.ranks[pinmon.sparks.rank];
+  const { rank } = pinmon.sparks;
   return {
-    rank,
-    sprite: pinmonLook.of(body, pinmon),
+    rank: sparks.ranks[rank][0],
+    sprite: pinmonLook.of(rank, pinmon),
     handle:
       settings.handle && /^[a-z0-9-]{1,39}$/i.test(login) ? "@" + login : "",
     xp:

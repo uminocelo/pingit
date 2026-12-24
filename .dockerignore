@@ -5,7 +5,7 @@
 !menu.js
 !gamepad.js
 !reveal.js
-!hatch.js
+!medals.js
 !journal.js
 !world.js
 !planet.js
@@ -46,6 +46,4 @@ pingo-*/test.js
 !sync.mjs
 !storage.mjs
 !evolution/atlas.mjs
-!evolution/genetics.mjs
 !evolution/habits.mjs
-!sprite.js

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
 import { routes } from "./evolution/atlas.mjs";
-import { pinmonGenes } from "./pinmon-core/index.mjs";
+import { pinmonElements } from "./pinmon-core/index.mjs";
 import sparks from "./sparks.js";
 import skills from "./skills.js";
 
@@ -66,7 +66,7 @@ function awardBadges(db, profile, data, synced) {
     if (earned) insert.run(profile, reward, synced);
 }
 
-// What a generated pinmon comes from. GitHub never changes the ID or the date
+// What a pinmon comes from. GitHub never changes the ID or the date
 // an account was created, so a player has the same pinmon in every Pingit. The
 // date may arrive after the player does. Elements are only ever added.
 export function rememberOrigin(db, profile, created = null) {
@@ -76,42 +76,30 @@ export function rememberOrigin(db, profile, created = null) {
  ON CONFLICT(profile) DO UPDATE SET created=coalesce(created,excluded.created)`,
   ).run(profile, Number.isSafeInteger(created) && created > 0 ? created : null);
 }
-// A player without an origin is new, and starts with an egg.
-export function welcomePlayer(db, profile, created = null) {
-  const known = readOrigin(db, profile);
-  rememberOrigin(db, profile, created);
-  if (!known)
-    db.prepare("UPDATE origins SET choice='hatched' WHERE profile=?").run(
-      profile,
-    );
-}
-// Players with a first pinmon may keep it, and still hatch later. Nothing
-// undoes a hatched egg, and none hatches before its body is known. Returns whether the choice is now in place.
-export function chooseBody(db, profile, choice) {
-  if (choice === "hatch")
-    return !!db
-      .prepare(
-        "UPDATE origins SET choice='hatched' WHERE profile=? AND created IS NOT NULL",
-      )
-      .run(profile).changes;
-  return (
-    choice === "keep" &&
-    !!db
-      .prepare(
-        "UPDATE origins SET choice='kept' WHERE profile=? AND choice IS NOT 'hatched'",
-      )
-      .run(profile).changes
+// Wears the medal of an element that the pinmon has learned.
+export function chooseElement(db, profile, element) {
+  if (!readOrigin(db, profile)?.elements.includes(element)) return false;
+  db.prepare("UPDATE origins SET element=? WHERE profile=?").run(
+    element,
+    profile,
   );
+  return true;
 }
+export const meetRobot = (db, profile) =>
+  db.prepare("UPDATE origins SET met=1 WHERE profile=?").run(profile);
 export function readOrigin(db, profile) {
   const row = db.prepare("SELECT * FROM origins WHERE profile=?").get(profile);
+  const elements = JSON.parse(row?.elements ?? "[]");
   return row
     ? {
         id: Number(profile.slice(7)),
         created: row.created,
-        elements: JSON.parse(row.elements),
-        hatched: row.choice === "hatched",
-        asked: row.choice !== null,
+        elements,
+        // The medal that the player wears, or the first element learned.
+        element: elements.includes(row.element)
+          ? row.element
+          : (elements[0] ?? null),
+        met: row.met === 1,
       }
     : null;
 }
@@ -120,9 +108,9 @@ function learnElements(db, profile, { languages, created }) {
   if (!profile.startsWith("github:")) return;
   rememberOrigin(db, profile, created);
   if (!languages) return;
-  const [, , body] = sparks.ranks[readSparks(db, profile).rank];
+  const [, , room] = sparks.ranks[readSparks(db, profile).rank];
   const known = readOrigin(db, profile).elements;
-  const learned = pinmonGenes.learn(languages, known, body);
+  const learned = pinmonElements.learn(languages, known, room);
   if (learned.length > known.length)
     db.prepare("UPDATE origins SET elements=? WHERE profile=?").run(
       JSON.stringify(learned),
@@ -472,6 +460,14 @@ const migrations = [
     db.exec(`ALTER TABLE skills ADD COLUMN equipped TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(equipped));
  ALTER TABLE skills ADD COLUMN class TEXT;
  ALTER TABLE skills ADD COLUMN role TEXT;`),
+  // Every pinmon is a robot. Players from before see the change once, and
+  // anyone may wear another element.
+  (db) =>
+    db.exec(`ALTER TABLE origins ADD COLUMN element TEXT;
+ ALTER TABLE origins ADD COLUMN met INTEGER NOT NULL DEFAULT 1;
+ UPDATE origins SET met=0 WHERE profile IN (SELECT profile FROM pinmons);
+ ALTER TABLE origins DROP COLUMN choice;
+ ALTER TABLE pinmons DROP COLUMN genetics_version;`),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {

@@ -1,13 +1,15 @@
 import card from "./card.js";
 import { createSeal } from "./seal.mjs";
 import { createSharing } from "./sharing.mjs";
+import { files as coreFiles } from "./pinmon-core/index.mjs";
 import { clientAddress, createLimiter, proxyHops } from "./limits.mjs";
 import {
   deleteProfile,
   onlineSaves,
   purgeNicknames,
-  chooseBody,
-  welcomePlayer,
+  chooseElement,
+  meetRobot,
+  rememberOrigin,
   retainNickname,
   spendSpark,
   chooseSkills,
@@ -85,9 +87,9 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js skills.js energy.js talents.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js skills.js look.js reveal.js medals.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js talents.js memory.js online.js publish.js removal.js hub.js",
 );
-add("/pinmon-core/", "math.js body.js genes.js creature.js picture.js");
+add("/pinmon-core/", coreFiles.join(" "));
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
 const failures = new Map(
@@ -186,7 +188,7 @@ export function createPingitServer() {
           db.prepare(
             "INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET login=excluded.login",
           ).run(profile, data.user.login);
-          if (data.user.id) welcomePlayer(db, profile, data.user.created);
+          if (data.user.id) rememberOrigin(db, profile, data.user.created);
           else retainNickname(db, profile);
         }
         db.prepare("INSERT INTO sessions VALUES(?,?,?,?,?)").run(
@@ -296,17 +298,17 @@ export function createPingitServer() {
           // server's records, or from a card this server opened.
           let look = null;
           if (session.user.verified) {
-            const { earned, sparks, genetics, traits, origin } = sync.pinmon(
+            const { earned, sparks, traits, origin, armor } = sync.pinmon(
               session.profile,
             );
-            if (earned && genetics)
+            if (earned && traits)
               look = {
                 owner: session.user.login,
                 level: sparks.level,
                 total: earned.total,
-                genetics,
                 traits,
                 origin,
+                armor,
               };
           } else look = JSON.parse(cards.open("look", save.seal) ?? "null");
           const sealed = {
@@ -338,16 +340,21 @@ export function createPingitServer() {
             : 400,
         );
       }
-      if (path === "/api/pinmon/hatch") {
+      if (["/api/pinmon/element", "/api/pinmon/met"].includes(path)) {
         if (!valid || !session.user) return send(401);
         if (req.method !== "POST") return send(405);
         if (req.headers.origin !== origin || !session.user.verified)
           return send(403);
         if (req.headers["x-pingit-profile"] !== session.profile)
           return send(409);
-        const choice = url.searchParams.get("choice");
-        if (!["keep", "hatch"].includes(choice)) return send(400);
-        return send(chooseBody(db, session.profile, choice) ? 204 : 409);
+        if (path === "/api/pinmon/element")
+          return send(
+            chooseElement(db, session.profile, url.searchParams.get("element"))
+              ? 204
+              : 400,
+          );
+        meetRobot(db, session.profile);
+        return send(204);
       }
       if (path === "/api/sparks/spend") {
         if (!valid || !session.user) return send(401);
@@ -381,13 +388,13 @@ export function createPingitServer() {
           return send(403);
         if (req.headers["x-pingit-profile"] !== session.profile)
           return send(409);
-        const list = (name) =>
-          (url.searchParams.get(name) ?? "").split(",").filter(Boolean);
+        // An empty name between commas is a free place.
+        const list = (name) => url.searchParams.get(name)?.split(",") ?? [];
         const result = chooseSkills(
           db,
           session.profile,
           {
-            learned: list("learned"),
+            learned: list("learned").filter(Boolean),
             equipped: list("equipped"),
             class: url.searchParams.get("class") || null,
             role: url.searchParams.get("role") || null,

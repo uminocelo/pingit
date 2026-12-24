@@ -8,8 +8,8 @@ import { join } from "node:path";
 import {
   migrate,
   onlineSaves,
-  chooseBody,
-  welcomePlayer,
+  chooseElement,
+  meetRobot,
   readOrigin,
   readSparks,
   rememberOrigin,
@@ -176,8 +176,8 @@ test("profile rewards retain their original timestamp across the v3 upgrade", ()
       INSERT INTO public_snapshots VALUES('github:7','{"stars":100,"hasProfile":true}',1200);
       CREATE TABLE profiles(id TEXT PRIMARY KEY);
       INSERT INTO profiles VALUES('github:7');
-      CREATE TABLE pinmons(profile TEXT PRIMARY KEY REFERENCES profiles(id),created_at INTEGER,stage TEXT);
-      INSERT INTO pinmons VALUES('github:7',1200,'Intern');
+      CREATE TABLE pinmons(profile TEXT PRIMARY KEY REFERENCES profiles(id),created_at INTEGER,stage TEXT,genetics_version INTEGER);
+      INSERT INTO pinmons VALUES('github:7',1200,'Intern',1);
       CREATE TABLE stage_history(profile TEXT,stage TEXT,earned_at INTEGER,revealed_at INTEGER);
       INSERT INTO stage_history VALUES('github:7','Intern',1200,NULL);
       CREATE TABLE unlocks(profile TEXT REFERENCES pinmons(profile),reward TEXT,unlocked_at INTEGER,PRIMARY KEY(profile,reward));
@@ -294,41 +294,65 @@ test("existing players get their creation date from the next sync", (t) => {
   assert.equal(readOrigin(db, id).created, null);
   assert.equal(readOrigin(db, "github:8").created, null);
   assert.equal(readOrigin(db, nick), null);
-  // No egg hatches before its body is known.
-  assert(!chooseBody(db, id, "hatch"));
   saveSnapshot(db, id, { total: 2000, languages: [], created: 7000 }, 400);
   assert.equal(readOrigin(db, id).created, 7000);
-  assert(chooseBody(db, id, "hatch"));
   const saved = readOrigin(db, id);
   migrate(db);
   assert.deepEqual(readOrigin(db, id), saved);
 });
 
-test("only a new player starts with an egg, and nothing undoes a hatched one", (t) => {
+test("players from before meet their robot once, and new ones already know it", (t) => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());
-  legacy(db);
   migrate(db);
-  const state = (profile) => {
-    const { hatched, asked } = readOrigin(db, profile);
-    return [hatched, asked];
-  };
-  // Signing in again does not hatch the pinmon of a player from before.
-  assert.deepEqual(state(id), [false, false]);
-  welcomePlayer(db, id, 5000);
-  assert.deepEqual(state(id), [false, false]);
-  assert(chooseBody(db, id, "keep"));
-  assert.deepEqual(state(id), [false, true]);
-  assert(chooseBody(db, id, "hatch"));
-  assert(chooseBody(db, id, "hatch"));
-  assert(!chooseBody(db, id, "keep"));
-  assert.deepEqual(state(id), [true, true]);
-  assert.equal(readOrigin(db, id).created, 5000);
+  // The database as version 17 had it.
+  db.exec(`ALTER TABLE origins DROP COLUMN element; ALTER TABLE origins DROP COLUMN met;
+ ALTER TABLE origins ADD COLUMN choice TEXT CHECK(choice IN ('kept','hatched'));
+ ALTER TABLE pinmons ADD COLUMN genetics_version INTEGER NOT NULL DEFAULT 1;
+ INSERT INTO profiles VALUES('github:1','kept'),('github:2','hatched'),('github:3','waiting');
+ INSERT INTO pinmons(profile,best_half_xp,created_at) VALUES('github:1',9,1),('github:2',9,1);
+ INSERT INTO origins(profile,elements,created,choice) VALUES
+ ('github:1','["fire"]',5,'kept'),('github:2','["wind","water"]',6,'hatched'),('github:3','[]',7,'hatched');
+ PRAGMA user_version=17;`);
+  migrate(db);
+  const origin = (n) => readOrigin(db, "github:" + n);
+  assert.deepEqual(
+    [1, 2, 3].map((n) => origin(n).met),
+    [false, false, true],
+  );
+  assert.deepEqual(origin(2), {
+    ...{ id: 2, created: 6, met: false },
+    ...{ elements: ["wind", "water"], element: "wind" },
+  });
+  meetRobot(db, "github:1");
+  assert.deepEqual(
+    [1, 2].map((n) => origin(n).met),
+    [true, false],
+  );
   db.exec("INSERT INTO profiles VALUES('github:9','new')");
-  assert(!chooseBody(db, "github:9", "hatch"));
-  welcomePlayer(db, "github:9");
-  assert.deepEqual(state("github:9"), [true, true]);
-  assert(!chooseBody(db, nick, "hatch"));
+  rememberOrigin(db, "github:9", 1);
+  assert.equal(origin(9).met, true);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("a pinmon wears one element that it learned, and starts with the first", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  db.exec("INSERT INTO profiles VALUES('github:1','a')");
+  rememberOrigin(db, "github:1", 1);
+  const worn = () => readOrigin(db, "github:1").element;
+  assert.equal(worn(), null);
+  assert(!chooseElement(db, "github:1", "fire"));
+  db.exec(`UPDATE origins SET elements='["fire","water"]'`);
+  assert.equal(worn(), "fire");
+  assert(chooseElement(db, "github:1", "water"));
+  assert.equal(worn(), "water");
+  assert(!chooseElement(db, "github:1", "spirit"));
+  assert.equal(worn(), "water");
+  // The order that elements were learned in stays.
+  assert.deepEqual(readOrigin(db, "github:1").elements, ["fire", "water"]);
+  assert(!chooseElement(db, nick, "fire"));
 });
 
 test("elements are learned at each sync, fit the rank and stay", (t) => {
@@ -381,6 +405,9 @@ test("ranks replace stages, keep their dates and add to Sparks already spent", (
   migrate(db);
   // The database as version 14 had it.
   db.exec(`DROP TABLE rank_history; DROP TABLE skills;
+ ALTER TABLE origins DROP COLUMN element; ALTER TABLE origins DROP COLUMN met;
+ ALTER TABLE origins ADD COLUMN choice TEXT;
+ ALTER TABLE pinmons ADD COLUMN genetics_version INTEGER NOT NULL DEFAULT 1;
  ALTER TABLE pinmons ADD COLUMN stage TEXT NOT NULL DEFAULT '';
  CREATE TABLE stage_history(profile TEXT NOT NULL REFERENCES pinmons(profile),stage TEXT NOT NULL,
  earned_at INTEGER NOT NULL,half_xp INTEGER NOT NULL,revealed_at INTEGER,PRIMARY KEY(profile,stage)) STRICT;

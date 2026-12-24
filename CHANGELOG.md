@@ -6,15 +6,18 @@
   colors and rounder icons. The Pingit name left the corner of the menu.
 - The Language atlas is now a small 3D planet. Walk your pinmon to six stops, or
   ask Maxi to guide you. The list is still available.
-- Pinmon has a full 3D body on the planet, with its own ears, eyes, shape,
-  markings and gear. It walks on bending knees, swings its arms, breathes
-  and blinks.
+- Every pinmon is now a robot. Its skeleton comes from your GitHub ID and the date
+  your account was created, with two, four or six legs and arms. Your languages give
+  the shape of its armor, which grows with your rank. You see the change once, and
+  your level, rank, skills and pet stay the same.
+- A new page, pinmon → **Medals**, shows your element, class and role medals. Switch
+  any of them there. The element colors your armor, and better ranks give better metal.
 - Your pinmon now grows by playing. New public commits give Sparks, up to 10 a
   day, and everyone gets 3 free ones a day. Feed them to pinmon in Tamagotchi or
   light one for a Skyrunner climb to raise its level. Levels never end.
 - Ranks replace the stages: Iron, Silver, Gold, Platinum, Diamond and Master. They
   come from the level, not from XP, and are never lost. If you already play, you
-  start at the level that keeps your pinmon's body: Junior is now Silver, Mid-level
+  start at the first level of your rank: Junior is now Silver, Mid-level
   is Platinum, Senior is Diamond and Specialist is Master.
 - The Tamagotchi skills moved to a skill tree under pinmon → **Skills**. Every 5
   levels give a point, and so does a big goal in each game. Take points back for
@@ -24,23 +27,19 @@
   GitHub habits offer three of twelve classes, from Barbarian to Wizard. The roles
   are Top, Jungle, Mid, ADC/APC and Support. Learn element and class skills and
   take four of them to Pingit Arena, a game that is on its way.
-- Every new GitHub player gets an egg. After the first sync, it hatches into a
-  pinmon with a body of its own: birds, fish, frogs, insects, snakes and more.
-  The body comes from your GitHub ID and the date your
-  account was created, and the elements from your languages.
-- Already have a pinmon? Keep it, or hatch a new one once, under pinmon →
-  **Egg**. XP, rank, badges and your pet stay the same. You can also load your
-  egg file from the [Incubator](https://github.com/uminocelo/pingit-incubator).
+- A new GitHub player gets a capsule. It opens after the first sync, with a robot
+  of your own. Nicknames share a starter robot.
+- Skills for a match show on your robot's head, arms and legs. Choose which goes where.
 - Move your pet and best score to another browser with a Memory Card file,
   under **Settings**. You can switch back to the save you replaced.
-- A card also carries pinmon's evolved form, so a nickname can show it. Files
+- A card also carries your robot, so a nickname can show it. Files
   are encrypted by the server and do not open if edited. Pingits that share a
   `CARD_KEY` accept each other's cards.
 - Keep your pet and best score online with a GitHub account, if you turn it on.
   Pingit asks which save to keep when two browsers changed the pet.
 - Play with friends from your own computer. `scripts/host-friends.sh` shares
   Pingit through an ngrok link until you stop it.
-- The database moves to schema 17. Back it up before upgrading, since older
+- The database moves to schema 18. Back it up before upgrading, since older
   versions cannot open it.
 
 ## v0.3.0 · New routes and resumable sync

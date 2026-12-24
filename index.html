@@ -116,7 +116,7 @@
     <h2 id="removal-title">Delete account</h2>
     <p>
       This permanently deletes the Pingit account for
-      <strong id="removal-owner"></strong>: earned XP, Sparks and ranks, your hatched
+      <strong id="removal-owner"></strong>: earned XP, Sparks and ranks, your
       pinmon, badges, postcards, online save, sign-ins and any public profile.
       It cannot be undone. Your GitHub account is not affected.
     </p>
@@ -158,18 +158,13 @@
     <p id="gallery-status" role="status"></p>
     <div id="gallery-cards"></div>
   </dialog>
-  <dialog id="hatchery" aria-labelledby="hatch-title">
-    <h2 id="hatch-title"></h2>
-    <div class="nest" aria-hidden="true">
-      <div id="hatch-mine"></div>
-      <div id="hatch-egg"></div>
+  <dialog id="medal-case" aria-labelledby="medal-title">
+    <div class="badge-head">
+      <h2 id="medal-title">Medals</h2>
+      <button id="close-medals">Back</button>
     </div>
-    <p id="hatch-text"></p>
-    <button id="hatch-keep" autofocus></button>
-    <button id="hatch-new"></button>
-    <button id="hatch-load">Load an egg</button>
-    <input id="hatch-file" type="file" accept=".json,application/json" hidden />
-    <p id="hatch-status" role="status"></p>
+    <p id="medal-status" role="status"></p>
+    <div id="medal-cards"></div>
   </dialog>
   <dialog id="memory" aria-labelledby="memory-title">
     <div class="badge-head">
@@ -205,15 +200,19 @@
   <script src="pingo-tamagotchi/game.js"></script>
   <script src="gamepad.js"></script>
   <script src="menu.js"></script>
-  <script src="sprite.js"></script>
   <script src="pinmon-core/math.js"></script>
   <script src="pinmon-core/body.js"></script>
-  <script src="pinmon-core/genes.js"></script>
-  <script src="pinmon-core/creature.js"></script>
+  <script src="pinmon-core/elements.js"></script>
+  <script src="pinmon-core/icons.js"></script>
+  <script src="pinmon-core/skeleton.js"></script>
+  <script src="pinmon-core/armor.js"></script>
+  <script src="pinmon-core/medals.js"></script>
+  <script src="pinmon-core/robot.js"></script>
   <script src="pinmon-core/picture.js"></script>
+  <script src="skills.js"></script>
   <script src="look.js"></script>
   <script src="reveal.js"></script>
-  <script src="hatch.js"></script>
+  <script src="medals.js"></script>
   <script src="journal.js"></script>
   <script src="planet.js"></script>
   <script src="world.js"></script>
@@ -222,7 +221,6 @@
   <script src="postcards.js"></script>
   <script src="card.js"></script>
   <script src="sparks.js"></script>
-  <script src="skills.js"></script>
   <script src="energy.js"></script>
   <script src="talents.js"></script>
   <script src="memory.js"></script>

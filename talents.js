@@ -18,10 +18,7 @@ const writeLocalSkills = (change) =>
     localSkills(),
     JSON.stringify({ ...readLocalSkills(), ...change }),
   );
-// A nickname has the elements of the pinmon on its Memory Card.
-const knownElements = () =>
-  (account.verified ? snapshot?.origin : carriedLook().look?.origin)
-    ?.elements ?? [];
+const knownElements = () => knownOrigin()?.elements ?? [];
 function skillView() {
   if (!account) return null;
   if (account.verified) return snapshot?.skills ?? null;
@@ -86,33 +83,8 @@ const skillIcons = {
   "slow-burn": "M5 3h14v4h-3v3h-2v4h2v3h3v4H5v-4h3v-3h2v-4H8V7H5z",
   zoomies: "M12 2h6v5h-4v3h6v4h-3v3h-3v3h-3v2H8v-6h3v-3H5v-4h3V6h4z",
   catnap: "M9 3h5v3h-3v8h3v3h7v2h-3v2H9v-2H6v-3H4V8h2V5h3z",
-  // Elements, whose skills share the icon. So do the skills of a class.
-  earth: "M10 5h4v4h3v4h3v6H4v-6h3V9h3z",
-  fire: "M11 2h3v5h3v4h2v7h-3v3H8v-3H5v-7h3v3h2V7h1z",
-  water: "M11 3h2v4h2v3h3v7h-2v3h-3v1h-2v-1H8v-3H6v-7h3V7h2z",
-  wind: "M4 6h11V4h4v5H4zM4 11h16v3H4zM4 16h9v5H9v-2H4z",
-  spirit: "M8 4h8v3h3v14h-3v-2h-3v2h-2v-2H8v2H5V7h3zM8 9v3h3V9zM13 9v3h3V9z",
-  barbarian: "M4 4h5v2h2v12h2V6h2V4h5v8h-3v2h-3v7h-4v-7H7v-2H4z",
-  bard: "M9 4h11v12h-2v2h-5v-5h4V8h-5v10h-2v2H4v-5h5z",
-  cleric: "M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z",
-  druid: "M14 3h6v7h-2v4h-3v3h-5v4H7v-4H5v-7h3V7h3V5h3z",
-  fighter:
-    "M17 3h4v4h-3v3h-3v3h-3v3h2v3h-3v-2H8v3H4v-4h3v-3H5v-3h3v2h1v-3h3V6h2V4h3z",
-  monk: "M6 5h12v4h2v7h-2v3H8v-2H5V9h1zM9 5v5h1V5zM12 5v5h1V5zM15 5v5h1V5z",
-  paladin:
-    "M4 4h16v9h-2v3h-2v3h-3v2h-2v-2H8v-3H6v-3H4zM11 7v3H8v2h3v4h2v-4h3v-2h-3V7z",
-  ranger:
-    "M13 3h8v8h-3V8h-2v3h-2v2h-2v2h-2v2H9v4H6v-3H3v-3h4v-2h2v-2h2V9h2V7h2V6h-2z",
-  rogue: "M11 2h2v3h2v9h4v3h-5v5h-4v-5H5v-3h4V5h2z",
-  sorcerer: "M10 2h4v5h3v3h5v4h-5v3h-3v5h-4v-5H7v-3H2v-4h5V7h3z",
-  warlock:
-    "M3 9h3V7h3V5h6v2h3v2h3v6h-3v2h-3v2H9v-2H6v-2H3zM9 9v6h6V9zM11 11h2v2h-2z",
-  wizard: "M11 2h3v4h2v5h2v5h3v4H3v-4h3v-5h2V6h3z",
-  top: "M4 4h13v3H7v10H4zM10 10h4v4h-4zM17 10h3v10H7v-3h10z",
-  jungle: "M4 3h3v5h2v4h2V6h2v6h2V8h2V3h3v7h-2v4h-3v7H9v-7H6v-4H4z",
-  mid: "M16 3h5v5h-2v2h-2v2h-2v2h-2v2h-2v2H9v3H3v-5h3v-2h2v-2h2v-2h2V8h2V5h2z",
-  carry: "M10 2h4v4h4v4h4v4h-4v4h-4v4h-4v-4H6v-4H2v-4h4V6h4zM9 9v6h6V9z",
-  support: "M5 5h5v2h4V5h5v2h2v6h-2v3h-3v3h-3v2h-2v-2H8v-3H5v-3H3V7h2z",
+  // Elements, classes and roles, whose skills share the icon.
+  ...pinmonIcons,
 };
 const capital = (word) => word[0].toUpperCase() + word.slice(1);
 const className = (id) => pingitSkills.classes[id]?.[0];
@@ -134,16 +106,21 @@ function skillRow(key, art, name, text, state, pressed, onclick) {
   row.onclick = onclick;
   return row;
 }
+// A class stays, even when newer habits offer others.
+function classOffers(view) {
+  if (sparkView().level < pingitSkills.classLevel) return [];
+  const choices = new Set(snapshot?.classes);
+  if (view.class) choices.add(view.class);
+  return [...choices];
+}
 function classRows(view) {
   const { classes, classLevel } = pingitSkills;
   if (sparkView().level < classLevel)
     return [element("p", `Pick a class at Silver, level ${classLevel}.`)];
-  // A class stays, even when newer habits offer others.
-  const choices = new Set(snapshot?.classes);
-  if (view.class) choices.add(view.class);
-  if (!choices.size)
+  const choices = classOffers(view);
+  if (!choices.length)
     return [element("p", "Three classes arrive with the next GitHub sync.")];
-  return [...choices].map((id) => {
+  return choices.map((id) => {
     const [name, habit, ...own] = classes[id];
     const chosen = view.class === id;
     return skillRow(
@@ -177,13 +154,25 @@ function learnRow(view, art, [id, name, effect, cost], locked = "") {
       : null,
   );
 }
+// The first of two places to swap.
+let swapping = null;
+function swapPlaces(i) {
+  const from = swapping;
+  swapping = from === null ? i : null;
+  if (from === null || from === i) return renderSkills();
+  const { equipped } = skillView();
+  const next = pingitSkills.places.map((_, n) => equipped[n] ?? "");
+  [next[from], next[i]] = [next[i], next[from]];
+  return saveBuild({ equipped: next });
+}
 function matchRows(view) {
-  const { slots, matchSkills } = pingitSkills;
+  const { slots, places, matchSkills, take, drop } = pingitSkills;
+  const carried = view.equipped.filter(Boolean).length;
   const ready = matchSkills(knownElements(), view.class).filter(([id]) =>
     view.learned.includes(id),
   );
   return [
-    element("h3", `For a match · ${view.equipped.length} of ${slots}`),
+    element("h3", `For a match · ${carried} of ${slots}`),
     ...(ready.length
       ? ready.map(([id, name]) => {
           const taken = view.equipped.includes(id);
@@ -191,14 +180,14 @@ function matchRows(view) {
           row.className = "chip";
           row.dataset.skill = "match-" + id;
           row.setAttribute("aria-pressed", String(taken));
-          const full = !taken && view.equipped.length >= slots;
+          const full = !taken && carried >= slots;
           row.setAttribute("aria-disabled", String(full));
           if (!full)
             row.onclick = () =>
               saveBuild({
                 equipped: taken
-                  ? view.equipped.filter((other) => other !== id)
-                  : [...view.equipped, id],
+                  ? drop(view.equipped, [id])
+                  : take(view.equipped, id),
               });
           return row;
         })
@@ -208,6 +197,28 @@ function matchRows(view) {
             "Learn element and class skills, then take four of them.",
           ),
         ]),
+    ...(carried
+      ? [
+          element(
+            "p",
+            swapping === null
+              ? "Your robot shows them here. Choose two places to swap them."
+              : `Choose the place to swap with: ${places[swapping][1]}.`,
+          ),
+          ...places.map(([place, label], i) => {
+            const skill = ready.find(([id]) => id === view.equipped[i]);
+            const row = element(
+              "button",
+              label + " · " + (skill?.[1] ?? "Free"),
+            );
+            row.className = "chip";
+            row.dataset.skill = "place-" + place;
+            row.setAttribute("aria-pressed", String(swapping === i));
+            row.onclick = () => swapPlaces(i);
+            return row;
+          }),
+        ]
+      : []),
   ];
 }
 function renderSkills(message = "") {
@@ -278,32 +289,28 @@ function renderSkills(message = "") {
 // place by itself.
 function toggleSkill(id) {
   const { learned, equipped, class: name } = skillView();
-  const without = (list) => list.filter((other) => other !== id);
+  const { take, drop } = pingitSkills;
   if (learned.includes(id))
     return saveBuild({
-      learned: without(learned),
-      equipped: without(equipped),
+      learned: learned.filter((other) => other !== id),
+      equipped: drop(equipped, [id]),
     });
   const match = pingitSkills
     .matchSkills(knownElements(), name)
     .some((skill) => skill[0] === id);
   return saveBuild({
     learned: [...learned, id],
-    equipped:
-      match && equipped.length < pingitSkills.slots
-        ? [...equipped, id]
-        : equipped,
+    equipped: match ? take(equipped, id) : equipped,
   });
 }
 // Leaving a class gives the points of its skills back.
 function chooseClass(name) {
   const { learned, equipped, class: before } = skillView();
   const own = pingitSkills.classSkills(before).map(([id]) => id);
-  const rest = (list) => list.filter((id) => !own.includes(id));
   return saveBuild({
     class: name,
-    learned: rest(learned),
-    equipped: rest(equipped),
+    learned: learned.filter((id) => !own.includes(id)),
+    equipped: pingitSkills.drop(equipped, own),
   });
 }
 async function saveBuild(change) {
@@ -336,10 +343,13 @@ async function saveBuild(change) {
     choosing = false;
   }
   learnedCare();
+  updateAvatar(currentStage);
   renderSkills(message);
+  renderMedals(message);
   render();
 }
 function openSkills() {
+  swapping = null;
   skillTree.showModal();
   renderSkills();
   skillTree.scrollTop = 0;
@@ -354,8 +364,9 @@ skillTree.onclose = () => {
   }
 };
 // Moves to the nearest button in that direction, since rows differ in length.
-function skillInput(x, y, confirm, back) {
-  if (back) return skillTree.close();
+const skillInput = (...input) => nearestInput(skillTree, ...input);
+function nearestInput(dialog, x, y, confirm, back) {
+  if (back) return dialog.close();
   const here = document.activeElement;
   if (confirm) return here.click();
   if (!x && !y) return;
@@ -366,7 +377,7 @@ function skillInput(x, y, confirm, back) {
   const [fromX, fromY] = middle(here);
   let best,
     least = Infinity;
-  for (const button of skillTree.querySelectorAll("button")) {
+  for (const button of dialog.querySelectorAll("button")) {
     const [toX, toY] = middle(button);
     const along = (toX - fromX) * x + (toY - fromY) * y;
     const across = Math.abs((toX - fromX) * y) + Math.abs((toY - fromY) * x);
