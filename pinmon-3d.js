@@ -291,7 +291,7 @@ const pinmonBody = (() => {
         { lift: 0.019 },
       );
       // Cheek marks come from the pattern number, as in the pixel art.
-      if (stage > 0)
+      if (stage > 0 && g.markings !== "none")
         for (let i = 0; i <= (pattern >> 2) % 3; i++)
           decal(
             head.flat,
@@ -306,6 +306,7 @@ const pinmonBody = (() => {
       decal(head.flat, skull, 2.8, over, [0.06, 0.008], brow);
     }
     const mark = (out, r, power, y, size, side) => {
+      if (g.markings === "none") return;
       const put = (x, dy, w, h, options) =>
         decal(
           out,
@@ -356,11 +357,15 @@ const pinmonBody = (() => {
         [side * 0.165 * wide, skull[1] * 0.72, -0.01],
         "head",
       );
-      Object.assign(made, ear(g.ears, side, coat, accent, shade));
+      Object.assign(
+        made,
+        kit.ear?.(g.ears, side) ?? ear(g.ears, side, coat, accent, shade),
+      );
     }
   }
   function addArm(kit, arm, end, side) {
     const { part, stage, coat, shade, pale, trail, rim } = kit;
+    const { plate = "#8e8fe1", cuff = "#7173ba" } = kit;
     const elbow = [side * 0.052, -0.08, -0.006];
     blob(arm.solid, [0, 0, 0], [0.058, 0.056, 0.06], coat, 2, 0, 14);
     tube(
@@ -406,7 +411,7 @@ const pinmonBody = (() => {
         fore.solid,
         (t) => reach(0.1 + t * 0.68),
         (t) => 0.056 + t * 0.012,
-        stage >= 3 ? "#7173ba" : shade,
+        stage >= 3 ? cuff : shade,
         1,
         [0, 0, 1],
         3,
@@ -425,7 +430,7 @@ const pinmonBody = (() => {
         arm.solid,
         [side * 0.03, 0.025, 0],
         [0.095, 0.066, 0.102],
-        "#8e8fe1",
+        plate,
         2.4,
         0.15,
         16,

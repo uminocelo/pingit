@@ -2,61 +2,112 @@
 // time and a random seed are mixed into every gene. Each gene has its own
 // draw, so adding a new gene later never changes the ones a pinmon has.
 const pinmonGenes = (() => {
-  // Repeated values make an option more common.
-  const some = (weights) =>
-    Object.entries(weights).flatMap(([value, n]) => Array(n).fill(value));
-  const numbers = (weights) => some(weights).map(Number);
   const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-  // What each body can have. Legs come in pairs: a snake has none, and
-  // nothing ever has one.
+  // Every option, in the order the genes are drawn. Legs come in pairs: a
+  // snake has none, and nothing ever has one.
   const limits = {
+    dna: ["terrestrial", "aquatic", "aerial", "amphibious"],
     orientation: ["vertical", "horizontal"],
     height: digits,
-    legs: { vertical: [2, 4], horizontal: [0, 2, 4, 6, 8] },
+    legs: [0, 2, 4, 6, 8],
     arms: [0, 2, 4, 6],
+    tailLength: ["small", "medium", "long"],
     tails: digits,
-    tailShape: ["curl", "fluffy", "whip", "blade"],
+    tailShape: [
+      ...["curl", "fluffy", "whip", "blade", "lizard"],
+      ...["arrow", "club", "stinger", "plume", "fluke"],
+    ],
     wings: ["none", "feather", "bat", "insect"],
+    fins: ["none", "sail", "side", "full"],
     horns: ["none", "single", "pair", "antlers"],
     back: ["none", "spikes", "shell"],
     skin: ["plain", "spots", "stripes", "socks"],
-    feet: ["paws", "hooves", "boots"],
-    build: ["compact", "slim", "broad", "pear"],
-    ears: ["pointed", "folded", "rounded", "tufted"],
+    feet: ["paws", "hooves", "boots", "talons", "webbed"],
+    build: [
+      ...["compact", "slim", "broad", "pear"],
+      ...["round", "heavy", "long", "blocky"],
+    ],
+    ears: [
+      ...["pointed", "folded", "rounded", "tufted"],
+      ...["elephant", "hippo", "rabbit", "fin", "gills"],
+    ],
     eyes: ["round", "tall", "square", "wide"],
     markings: ["diamonds", "chevrons", "bands", "freckles"],
   };
+  // How common each option is, when options are not equally likely.
   const chances = {
-    ...limits,
-    legs: {
-      vertical: numbers({ 2: 9, 4: 1 }),
-      horizontal: numbers({ 0: 4, 2: 2, 4: 8, 6: 3, 8: 4 }),
-    },
-    arms: {
-      vertical: numbers({ 0: 1, 2: 12, 4: 4, 6: 3 }),
-      horizontal: numbers({ 0: 14, 2: 4, 4: 1, 6: 1 }),
-    },
-    tails: numbers({
-      0: 2,
-      1: 14,
-      2: 5,
-      3: 4,
-      4: 3,
-      5: 2,
-      6: 2,
-      7: 2,
-      8: 1,
-      9: 2,
-    }),
-    wings: some({ none: 12, feather: 3, bat: 3, insect: 2 }),
-    horns: some({ none: 6, single: 2, pair: 3, antlers: 1 }),
-    back: some({ none: 6, spikes: 3, shell: 2 }),
-    skin: some({ plain: 4, spots: 3, stripes: 3, socks: 2 }),
-    feet: some({ paws: 5, hooves: 2, boots: 3 }),
+    dna: () => [4, 3, 3, 2],
+    legs: ({ orientation }) =>
+      orientation === "vertical" ? [0, 9, 1, 0, 0] : [4, 2, 8, 3, 4],
+    arms: ({ orientation }) =>
+      orientation === "vertical" ? [1, 12, 4, 3] : [14, 4, 1, 1],
+    tailLength: () => [3, 4, 5],
+    tails: ({ tailLength }) =>
+      tailLength === "small" ? [1, 9] : [2, 12, 5, 4, 3, 2, 2, 2, 1, 2],
+    wings: ({ dna }) => (dna === "aerial" ? [0, 3, 3, 2] : [1, 0, 0, 0]),
+    horns: () => [6, 2, 3, 1],
+    back: () => [6, 3, 2],
+    skin: () => [4, 3, 3, 2],
   };
+  // Pairs of genes that must agree. A body always follows its DNA.
+  const only = (dna, list) => (d, value) =>
+    !list.includes(value) || dna.includes(d);
+  const land = ["terrestrial", "aerial"],
+    water = ["aquatic", "amphibious"];
+  const mostTails = { small: 1, medium: 5, long: 9 };
+  const rules = [
+    [
+      "orientation",
+      "legs",
+      (o, legs) => o !== "vertical" || legs === 2 || legs === 4,
+    ],
+    ["tailLength", "tails", (length, n) => n <= mostTails[length]],
+    // Only aerial pinmons fly, and they all do.
+    ["dna", "wings", (d, wings) => (d === "aerial") === (wings !== "none")],
+    // Aquatic pinmons always have fins. Amphibious ones may.
+    ["dna", "fins", (d, fins) => d !== "aquatic" || fins !== "none"],
+    ["dna", "fins", only(water, ["sail", "side", "full"])],
+    ["dna", "tailShape", only(water, ["fluke"])],
+    ["dna", "tailShape", only(land, ["fluffy", "plume"])],
+    ["dna", "feet", only(water, ["webbed"])],
+    ["dna", "feet", only(land, ["hooves", "boots", "talons"])],
+    ["dna", "feet", (d, feet) => d !== "aquatic" || feet === "webbed"],
+    ["dna", "ears", only(water, ["fin", "gills"])],
+    [
+      "dna",
+      "ears",
+      only(land, ["pointed", "folded", "tufted", "elephant", "rabbit"]),
+    ],
+    ["dna", "horns", only(land, ["antlers"])],
+    // A shell, wings and a sail all need the middle of the back.
+    ["wings", "back", (wings, back) => wings === "none" || back !== "shell"],
+    ["dna", "back", (d, back) => d !== "aerial" || back !== "shell"],
+    [
+      "fins",
+      "back",
+      (fins, back) => back === "none" || fins === "none" || fins === "side",
+    ],
+  ];
+  const agree = (gene, value, other, its) =>
+    rules.every(([a, b, test]) =>
+      a === gene && b === other
+        ? test(value, its)
+        : a === other && b === gene
+          ? test(its, value)
+          : true,
+    );
+  // The values of a gene that fit every other gene given.
+  const options = (gene, others = {}) =>
+    limits[gene].filter((value) =>
+      Object.keys(others).every(
+        (other) => other === gene || agree(gene, value, other, others[other]),
+      ),
+    );
   // A small, well-mixed hash that gives the same number everywhere.
   function draw(source, gene) {
-    const text = `pinmon:2:${source.id}:${source.firstLogin}:${source.seed}:${gene}`;
+    // DNA comes from the first login and the seed alone.
+    const id = gene === "dna" ? "" : source.id;
+    const text = `pinmon:2:${id}:${source.firstLogin}:${source.seed}:${gene}`;
     let a = 0x9e3779b9,
       b = 0x85ebca6b;
     for (let i = 0; i < text.length; i++) {
@@ -81,22 +132,36 @@ const pinmonGenes = (() => {
     };
     return "#" + part(0) + part(8) + part(4);
   }
-  const options = (table, gene, orientation) =>
-    Array.isArray(table[gene]) ? table[gene] : table[gene][orientation];
-  // Fixed genes replace drawn ones. An impossible value goes back to the draw.
-  function create(source, fixed = {}) {
+  // Fixed genes replace drawn ones, and drawn genes make room for them. An
+  // impossible value goes back to the draw. Markings are a reward, so they
+  // appear only for players with the Polyglot badge.
+  function create(source, fixed = {}, { polyglot = false } = {}) {
+    const kept = {};
+    for (const gene in limits)
+      if (options(gene, kept).includes(fixed[gene])) kept[gene] = fixed[gene];
     const genes = {};
-    for (const gene of Object.keys(limits)) {
-      const choices = options(chances, gene, genes.orientation);
-      const wanted = fixed[gene];
-      genes[gene] =
-        wanted !== undefined &&
-        options(limits, gene, genes.orientation).includes(wanted)
-          ? wanted
-          : choices[Math.floor(draw(source, gene) * choices.length)];
+    for (const gene in limits) {
+      if (gene in kept) {
+        genes[gene] = kept[gene];
+        continue;
+      }
+      const pick = (others) => {
+        const weights = chances[gene]?.(genes);
+        const list = options(gene, others).flatMap((value) =>
+          Array(weights ? (weights[limits[gene].indexOf(value)] ?? 0) : 1).fill(
+            value,
+          ),
+        );
+        return list[Math.floor(draw(source, gene) * list.length)];
+      };
+      // Keep the natural value unless a fixed gene rules it out.
+      const natural = pick(genes),
+        all = { ...kept, ...genes };
+      genes[gene] = options(gene, all).includes(natural)
+        ? natural
+        : (pick(all) ?? options(gene, all)[0]);
     }
-    // A shell and wings need the same place on the back.
-    if (genes.wings !== "none" && genes.back === "shell") genes.back = "none";
+    if (!polyglot) genes.markings = "none";
     // Second and accent colors keep a clear distance from the coat.
     const hue = draw(source, "hue") * 360,
       s = 0.45 + draw(source, "saturation") * 0.4,
@@ -115,9 +180,39 @@ const pinmonGenes = (() => {
     genes.pattern = Math.floor(draw(source, "pattern") * 65536);
     return genes;
   }
+  // A pinmon's element comes from the paradigms of its player's languages.
+  // Almost every language is a little imperative, so each element is divided
+  // by how common its paradigms are.
+  const elements = {
+    earth: [0.19, /imperative|procedural|structured|systems/],
+    fire: [0.12, /object|class-based|prototype|component/],
+    water: [0.19, /functional|function-level|dataflow|expression/],
+    wind: [
+      0.11,
+      /concurren|parallel|event|actor|process|reactive|synchronous|agent/,
+    ],
+    spirit: [
+      0.19,
+      /declarative|logic|constraint|meta|reflective|macro|array|stack|concatenative|generic|quantum|language-oriented|rule/,
+    ],
+  };
+  // Without a known paradigm, a pinmon stays neutral.
+  function element(paradigms = {}) {
+    const scores = {};
+    for (const [name, share] of Object.entries(paradigms)) {
+      const found = Object.keys(elements).find((e) =>
+        elements[e][1].test(name),
+      );
+      if (found && share > 0)
+        scores[found] = (scores[found] ?? 0) + share / elements[found][0];
+    }
+    return Object.keys(elements).reduce(
+      (best, e) => ((scores[e] ?? 0) > (scores[best] ?? 0) ? e : best),
+      "neutral",
+    );
+  }
   return {
-    create,
-    limits,
-    options: (gene, orientation) => options(limits, gene, orientation),
+    ...{ create, limits, options, agree, element },
+    elements: ["neutral", ...Object.keys(elements)],
   };
 })();

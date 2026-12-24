@@ -131,7 +131,13 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 
 `pinmon-genes.js` is genetics recipe 2. It mixes the GitHub ID, first login time and a random seed into a separate draw per gene, so new genes never change existing ones. `pinmon-creature.js` builds the body. Players still use recipe 1.
 
-Bodies are upright (2 or 4 legs) or horizontal (0, 2, 4, 6 or 8 legs; none is a snake). Arms go up to 6, tails up to 9 and height from 0 to 9. Legs and arms come in pairs. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
+- **DNA** comes from the first login and the seed only: terrestrial, aquatic, aerial or amphibious. It limits the other genes. Aerial pinmons always have wings and nobody else does. Aquatic ones always have fins and webbed feet; amphibious ones may.
+- **Body**: upright (2 or 4 legs) or horizontal (0, 2, 4, 6 or 8; none is a snake), up to 6 arms, and eight builds. Legs and arms come in pairs. Height (0 to 9) changes the size and proportions of the whole body.
+- **Tails**: a small tail is alone, medium allows up to 5 and long up to 9.
+- **Type** is not a gene. `pinmonGenes.element` reads the paradigms of the player's languages, so it can change with them, and it chooses the gear earned at each stage. Object-oriented is fire, imperative is earth, functional is water, concurrent and event-driven is wind, and declarative and the rest are spirit. Without known paradigms the type is neutral.
+- **Markings** appear only with the Polyglot badge (`languages-10`). The gene is already drawn, so earning the badge changes nothing else.
+
+`rules` in `pinmon-genes.js` lists which genes must agree. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
 
 1. [x] 14.1 Draw genes from a seed and build every body, with walking for each kind.
 2. [ ] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.

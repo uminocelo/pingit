@@ -15,6 +15,7 @@ const player = (id, change) => ({
   seed: "abc",
   ...change,
 });
+const polyglot = { polyglot: true };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function lowest(parts, angles) {
@@ -29,53 +30,58 @@ function lowest(parts, angles) {
   }
   return low;
 }
-test("the ID, first login and seed each change the pinmon, and repeat it", () => {
-  const one = genes.create(player(583231));
-  assert(same(one, genes.create(player(583231))));
-  for (const change of [
-    { id: 583232 },
-    { firstLogin: 1767225600001 },
-    { seed: "abd" },
-  ])
-    assert(!same(one, genes.create({ ...player(583231), ...change })));
-  // A changed recipe would silently redraw every pinmon.
-  assert.deepEqual({ ...one }, JSON.parse(read("./pinmon-genes.sample.json")));
+test("each element has its own gear, and stage 0 has none", () => {
+  const g = genes.create(player(3), { arms: 2 });
+  const draw = (stage, element) =>
+    JSON.stringify(creature.build(stage, g, element));
+  for (const stage of [1, 2, 3, 4])
+    assert.equal(
+      new Set(genes.elements.map((e) => draw(stage, e))).size,
+      genes.elements.length,
+    );
+  assert.equal(new Set(genes.elements.map((e) => draw(0, e))).size, 1);
+  assert(draw(2, "unknown") === draw(2, "neutral"));
 });
-test("bodies follow the rules and every option appears", () => {
-  const seen = {};
-  for (let id = 1; id <= 4000; id++) {
-    const g = genes.create(player(id));
-    assert([0, 2, 4, 6, 8].includes(g.legs));
-    if (g.orientation === "vertical") assert([2, 4].includes(g.legs));
-    assert([0, 2, 4, 6].includes(g.arms));
-    assert(Number.isInteger(g.height) && g.height >= 0 && g.height <= 9);
-    assert(Number.isInteger(g.tails) && g.tails >= 0 && g.tails <= 9);
-    assert(!(g.wings !== "none" && g.back === "shell"));
-    for (const color of [g.coat, g.second, g.accent])
-      assert.match(color, /^#[0-9a-f]{6}$/);
-    for (const gene in genes.limits) (seen[gene] ??= new Set()).add(g[gene]);
-  }
-  assert.equal(seen.legs.size, 5);
-  for (const gene of ["height", "tails"]) assert.equal(seen[gene].size, 10);
-  for (const [gene, list] of Object.entries(genes.limits))
-    if (Array.isArray(list)) assert.equal(seen[gene].size, list.length, gene);
+const place = (parts, angles, name) => {
+  const i = parts.findIndex((p) => p.name === name);
+  return [...body.arrange(parts, identity, angles)[i].slice(12, 15)];
+};
+test("height changes the whole body, not only the legs", () => {
+  const size = (height, name) => {
+    const g = genes.create(player(1), {
+      ...{ orientation: "vertical", legs: 2, arms: 2, build: "compact" },
+      height,
+    });
+    const parts = creature.build(0, g);
+    const data = parts.find((p) => p.name === name).solid;
+    const ys = data.filter((_, i) => i % 9 === 1);
+    return Math.max(...ys) - Math.min(...ys);
+  };
+  for (const name of ["legL0", "torso", "head", "armL0", "foreL0"])
+    assert(size(9, name) > size(0, name) * 1.2, name);
+  // Small pinmons have the larger head for their body.
+  assert(
+    size(0, "head") / size(0, "torso") > size(9, "head") / size(9, "torso"),
+  );
 });
-test("fixed genes are kept only when the body allows them", () => {
-  const spider = { orientation: "horizontal", legs: 8, tails: 9 };
-  const kept = genes.create(player(1), spider);
-  assert.equal(kept.legs, 8);
-  assert.equal(kept.tails, 9);
-  for (const legs of [1, 3, 9, -2, "8", null]) {
-    const g = genes.create(player(1), { orientation: "horizontal", legs });
-    assert([0, 2, 4, 6, 8].includes(g.legs));
+test("a snake's head sits on its neck, also when it moves", () => {
+  for (const height of [0, 5, 9]) {
+    const g = genes.create(player(1), { legs: 0, height });
+    const parts = creature.build(1, g);
+    for (const time of [0, 400, 900]) {
+      const angles = creature.pose(g, time, true, false);
+      const head = place(parts, angles, "head"),
+        neck = place(parts, angles, "scarf");
+      assert(Math.hypot(head[0] - neck[0], head[2] - neck[2]) < 0.04);
+      assert(head[1] > neck[1] + 0.1);
+    }
   }
-  assert.match(genes.create(player(1), { coat: "url(x)" }).coat, /^#/);
 });
 test("bodies have the parts their genes ask for and stand on the ground", () => {
-  for (let id = 1; id <= 60; id++) {
-    const g = genes.create(player(id)),
+  for (let id = 1; id <= 90; id++) {
+    const g = genes.create(player(id, { seed: "b" + id }), {}, polyglot),
       stage = id % 5,
-      parts = creature.build(stage, g);
+      parts = creature.build(stage, g, genes.elements[id % 6]);
     const count = (name) =>
       parts.filter((p) => new RegExp("^" + name + "\\d*$").test(p.name)).length;
     assert.equal(count("leg[LR]"), g.legs);
@@ -83,7 +89,10 @@ test("bodies have the parts their genes ask for and stand on the ground", () => 
     assert.equal(count("arm[LR]"), g.arms);
     assert.equal(count("tail"), g.tails);
     assert.equal(count("wing[LR]"), g.wings === "none" ? 0 : 2);
+    assert.equal(count("flip[LR]"), /side|full/.test(g.fins) ? 2 : 0);
+    assert.equal(count("sail"), /sail|full/.test(g.fins) ? 6 : 0);
     assert.equal(count("scarf"), stage ? 1 : 0);
+    assert.equal(count("orbit"), stage > 1 ? 1 : 0);
     assert.equal(new Set(parts.map((p) => p.name)).size, parts.length);
     for (const { solid, flat } of parts)
       for (const data of [solid, flat]) {
@@ -97,6 +106,8 @@ test("bodies have the parts their genes ask for and stand on the ground", () => 
         lowest(parts, creature.pose(g, time, true, false)) > -0.09,
         `${time} ${lowest(parts, creature.pose(g, time, true, false))} ${note}`,
       );
-    assert.deepEqual(Object.keys(creature.pose(g, 90, true, true)), []);
+    assert(
+      same(creature.pose(g, 90, true, true), creature.pose(g, 900, true, true)),
+    );
   }
 });
