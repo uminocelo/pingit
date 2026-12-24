@@ -4,6 +4,8 @@
   "height": 7,
   "legs": 2,
   "arms": 6,
+  "armLength": "short",
+  "armShape": "hands",
   "tailLength": "long",
   "tails": 5,
   "tailShape": "arrow",

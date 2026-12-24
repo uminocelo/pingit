@@ -88,7 +88,7 @@ const pinmonCreature = (() => {
     const tall = genes.height / 9;
     const shape = { ...plain, ...builds[genes.build] };
     const headSize = mix(1.04, 0.84, tall),
-      armSize = mix(0.88, 1.3, tall) * (genes.arms > 4 ? 1.1 : 1);
+      armSize = mix(0.88, 1.3, tall);
     const plan =
       genes.orientation === "vertical" ? upright : genes.legs ? level : snake;
     const body = plan(kit, genes, { tall, shape, headSize, armSize });
@@ -102,13 +102,7 @@ const pinmonCreature = (() => {
     if (stage === 4) addCrown(kit, skull);
     resize(parts, "head", headSize);
 
-    for (let i = 0; i < genes.arms / 2; i++)
-      for (const [end, side] of sides) {
-        const [x, y, z] = body.arm(i);
-        const arm = part("arm" + end + i, [side * x, y, z], body.root);
-        pinmonBody.addArm(kit, arm, end + i, side);
-        resize(parts, "arm" + end + i, armSize);
-      }
+    addArms(kit, genes, body, armSize, parts);
     addTails(kit, genes, body);
     if (genes.wings !== "none") addWings(kit, genes, body);
     if (genes.fins !== "none") addFins(kit, genes, body);
@@ -326,7 +320,7 @@ const pinmonCreature = (() => {
       arm: (i) => [
         size[0] * 0.9,
         Math.max(y + 0.06 - i * 0.025, 0.25 * armSize),
-        half * 0.78 - i * 0.13,
+        half * 0.8 - i * 0.16,
       ],
       tail: [0, y + 0.03, -half + 0.1],
       wing: [0.07, y + size[1] * 0.8, half * 0.12],
@@ -441,6 +435,7 @@ const pinmonCreature = (() => {
     );
     return {
       root: "lift",
+      rootHeight: radius(0),
       head: [0, rise + 0.185 * headSize, 0.01],
       neck: [0, rise - 0.03, 0],
       collar: [thick * 1.2, thick * 1.2],
@@ -645,6 +640,274 @@ const pinmonCreature = (() => {
           kit.rim,
           14,
         );
+    }
+  }
+
+  const lengths = { short: 0.55, medium: 1, long: 1.65, "extra long": 2.4 };
+  // Each pair of arms opens in its own direction, so all of them can be seen.
+  const fans = [[], [0.12], [1.4, 0.2], [1.75, 0.95, 0.15]];
+  function addArms(kit, genes, body, size, parts) {
+    const fan = fans[genes.arms / 2],
+      mantis = genes.armShape === "mantis";
+    // Many long arms would tangle, so they are a little shorter.
+    const long =
+      1 + (lengths[genes.armLength] - 1) * [1, 1, 0.8, 0.6][fan.length];
+    let below = -Infinity;
+    // From the lowest pair up, each one opens more than the last.
+    for (let i = fan.length - 1; i >= 0; i--) {
+      const [x, y, z] = body.arm(i);
+      const pair = sides.map(([end, side]) => {
+        const start = parts.length;
+        const arm = kit.part("arm" + end + i, [side * x, y, z], body.root);
+        if (genes.armShape === "hands")
+          pinmonBody.addArm({ ...kit, long }, arm, end + i, side);
+        else limb({ ...kit, long }, genes.armShape, arm, end + i, side);
+        resize(parts, arm.name, size);
+        const fore = parts[start + 1];
+        // Raised arms bend up at the elbow. A mantis holds its arms forward,
+        // with the blades hanging from the elbows.
+        const bend = i === 0 && fan.length === 2 ? 0.45 : 0.1;
+        fore.rest = [
+          mantis ? 1.25 : -0.3,
+          0,
+          fan.length > 1 && i === 0 ? side * bend : 0,
+        ];
+        return { arm, fore, side };
+      });
+      // Long arms open until the hands clear the ground.
+      let open = Math.max(fan[i], below + 0.55);
+      const { arm, fore, side } = pair[1];
+      for (; open < 1.5; open += 0.08) {
+        arm.rest = [mantis ? -1.75 : 0, 0, side * open];
+        if (
+          lowest([{ ...arm, parent: null }, fore]) >
+          0.02 - (body.rootHeight ?? 0)
+        )
+          break;
+      }
+      below = open;
+      for (const each of pair)
+        each.arm.rest = [mantis ? -1.75 : 0, 0, each.side * open];
+    }
+  }
+  function lowest(parts) {
+    let low = Infinity;
+    const placed = pinmonBody.arrange(parts, identity, {});
+    for (const [i, m] of placed.entries()) {
+      const { solid } = parts[i];
+      for (let k = 0; k < solid.length; k += 27)
+        low = Math.min(
+          low,
+          m[1] * solid[k] + m[5] * solid[k + 1] + m[9] * solid[k + 2] + m[13],
+        );
+    }
+    return low;
+  }
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+  // Arms that are not hands: an upper arm, an elbow, and what the kind needs.
+  function limb(kit, kind, arm, end, side) {
+    const { part, stage, coat, shade, accent, pale, long, plate, cuff, rim } =
+      kit;
+    const out = arm.solid;
+    // How thick the arm is at the shoulder, elbow and wrist.
+    const [top, middle, wrist] = {
+      monkey: [0.046, 0.036, 0.034],
+      sloth: [0.062, 0.056, 0.054],
+      flipper: [0.055, 0.082, 0.05],
+      pincer: [0.038, 0.032, 0.036],
+      mantis: [0.034, 0.05, 0.04],
+      bug: [0.028, 0.02, 0.016],
+    }[kind];
+    const elbow = [side * 0.05, -0.084 * long, -0.004],
+      hand = [side * 0.018, -0.08 * long, 0.02];
+    const flat = kind === "flipper" ? 0.42 : 1;
+    const along = kind === "flipper" ? [0, 0, 1] : [1, 0, 0];
+    blob(out, [0, 0, 0], [top, top, top * 1.05], coat, 2, 0, 14);
+    tube(
+      out,
+      line([0, 0, 0], elbow),
+      (t) =>
+        mix(top, middle, t) +
+        (kind === "mantis" ? 0.014 * Math.sin(t * Math.PI) : 0),
+      coat,
+      flat,
+      along,
+      6,
+    );
+    const fore = part("fore" + end, elbow, "arm" + end).solid;
+    const joint = kind === "bug" ? accent : coat;
+    const ball = kind === "bug" ? middle * 1.5 : middle;
+    if (kind !== "flipper")
+      blob(fore, [0, 0, 0], [ball, ball, ball], joint, 2, 0, 12);
+    if (kind !== "mantis" && kind !== "flipper")
+      tube(
+        fore,
+        line([0, 0, 0], hand),
+        (t) => mix(middle, wrist, t),
+        kind === "sloth" ? (t) => (t > 0.75 ? shade : coat) : coat,
+        1,
+        along,
+        8,
+      );
+    const claw = (from, bend, length, r, color) =>
+      tube(
+        fore,
+        (t) =>
+          add(from, [bend[0] * t * t, -length * t, bend[1] * Math.sin(t * 2)]),
+        (t) => r * (1 - t) ** 0.6,
+        color,
+        1,
+        [1, 0, 0],
+        8,
+      );
+    if (kind === "monkey") {
+      // A long palm with four long fingers and a thumb.
+      const palm = add(hand, [0, -0.026, 0.004]);
+      blob(fore, palm, [0.034, 0.046, 0.05], pale, 2.3, 0, 14);
+      for (const i of [-1.5, -0.5, 0.5, 1.5])
+        tube(
+          fore,
+          (t) =>
+            add(palm, [-side * 0.03 * t * t, -0.03 - 0.075 * t, i * 0.025]),
+          (t) => 0.0155 * (1 - t ** 5) ** 0.5,
+          pale,
+          1,
+          [1, 0, 0],
+          7,
+        );
+      tube(
+        fore,
+        (t) =>
+          add(palm, [-side * 0.02 * t, 0.006 - 0.035 * t, 0.04 + 0.035 * t]),
+        (t) => 0.017 * (1 - t ** 5) ** 0.5,
+        pale,
+        1,
+        [1, 0, 0],
+        6,
+      );
+    } else if (kind === "sloth") {
+      // Shaggy fur along the forearm, and three hooked claws.
+      for (let i = 0; i < 4; i++) {
+        const at = scale(hand, 0.15 + i * 0.2);
+        tube(
+          fore,
+          line(at, add(at, [side * 0.075, -0.06, -0.02])),
+          (t) => 0.038 * (1 - t) ** 0.8,
+          i % 2 ? shade : coat,
+          0.8,
+          [0, 0, 1],
+          5,
+        );
+      }
+      blob(fore, hand, [0.054, 0.048, 0.056], shade, 2.2, 0, 14);
+      for (const i of [-1, 0, 1])
+        claw(
+          add(hand, [0, -0.03, i * 0.032]),
+          [-side * 0.05, 0.012],
+          0.12,
+          0.016,
+          ivory,
+        );
+    } else if (kind === "flipper")
+      // One flat paddle, like a penguin's wing.
+      tube(
+        fore,
+        (t) => add(scale(hand, t * 2.3), [side * 0.02 * t * t, 0, 0]),
+        (t) => (middle + 0.012 * Math.sin(t * 3)) * (1 - t ** 4) ** 0.5,
+        (t) => (t > 0.72 ? shade : coat),
+        flat,
+        along,
+        14,
+      );
+    else if (kind === "pincer") {
+      // A crab's claw, open to the front.
+      const palm = add(hand, [0, -0.045, 0]);
+      blob(fore, palm, [0.075, 0.072, 0.045], shade, 2.2, 0, 16);
+      for (const [way, r, length] of [
+        [side, 0.046, 0.16],
+        [-side, 0.034, 0.13],
+      ])
+        tube(
+          fore,
+          (t) =>
+            add(palm, [
+              way * (0.036 + 0.05 * Math.sin(t * 2.7)),
+              -0.03 - length * t,
+              0,
+            ]),
+          (t) => r * (1 - t) ** 0.6,
+          (t) => (t > 0.7 ? accent : shade),
+          0.8,
+          [1, 0, 0],
+          10,
+        );
+    } else if (kind === "mantis") {
+      // A folding blade with a row of spikes.
+      const size = 0.15 + 0.08 * long;
+      const path = (t) => [0, -size * t, 0.05 * Math.sin(t * 3)];
+      tube(
+        fore,
+        path,
+        (t) => 0.05 * (1 - t) ** 0.55,
+        (t) => (t > 0.6 ? accent : shade),
+        0.6,
+        [1, 0, 0],
+        14,
+      );
+      for (let i = 0; i < 5; i++) {
+        const at = path(0.14 + i * 0.15);
+        tube(
+          fore,
+          line(at, add(at, [-side * (0.08 - i * 0.011), -0.025, 0])),
+          (t) => 0.014 * (1 - t) ** 0.8,
+          ivory,
+          1,
+          [1, 0, 0],
+          4,
+        );
+      }
+    } else {
+      // Bristles, and a foot that ends in two hooks.
+      for (let i = 1; i <= 3; i++) {
+        const at = scale(hand, i * 0.25);
+        tube(
+          fore,
+          line(at, add(at, [side * 0.035, -0.02, 0])),
+          (t) => 0.007 * (1 - t) ** 0.7,
+          shade,
+          1,
+          [0, 0, 1],
+          3,
+        );
+      }
+      blob(fore, hand, [0.024, 0.03, 0.024], accent, 2, 0, 10);
+      for (const way of [-1, 1])
+        tube(
+          fore,
+          (t) =>
+            add(hand, [0, -0.015 - 0.06 * t, way * 0.034 * Math.sin(t * 2.6)]),
+          (t) => 0.013 * (1 - t) ** 0.6,
+          shade,
+          1,
+          [1, 0, 0],
+          7,
+        );
+    }
+    // The same cuffs and shoulder pads that hands wear.
+    if (stage >= 2)
+      ring(
+        kind === "mantis" ? out : fore,
+        kind === "mantis" ? scale(elbow, 0.75) : scale(hand, 0.7),
+        [wrist * 1.12, wrist * 1.12],
+        0.013,
+        stage >= 3 ? rim : cuff,
+        16,
+      );
+    if (stage >= 3) {
+      const at = [side * 0.022, 0.02, 0];
+      blob(out, at, [0.082, 0.058, 0.088], plate, 2.4, 0.15, 16);
+      ring(out, add(at, [0, -0.032, 0]), [0.08, 0.086], 0.013, rim, 20);
     }
   }
 
@@ -1412,37 +1675,9 @@ const pinmonCreature = (() => {
     }
   }
 
-  // Each pair of arms has its own direction, so all of them can be seen.
-  const fans = [[], [0.12], [1.4, 0.2], [1.75, 0.95, 0.15]];
-  function spreadArms(genes, t, w, walking, calm) {
-    const angles = {},
-      fan = fans[genes.arms / 2];
-    for (const [i, open] of fan.entries())
-      for (const [end, side] of sides) {
-        const swing = walking
-          ? Math.sin(w + (side > 0 ? 0 : Math.PI) + i * 0.9) *
-            (open > 1 ? 0.35 : 1)
-          : 0;
-        const breath = calm ? 0 : Math.sin(t * 2.4 + i);
-        angles["arm" + end + i] = {
-          turn: [swing * 0.6, 0, side * (open + breath * 0.03)],
-        };
-        angles["fore" + end + i] = {
-          turn: [
-            -0.3 - (walking && open < 1 ? 0.35 : 0) + swing * 0.2,
-            0,
-            // Raised arms bend up at the elbow.
-            open > 1 ? side * (fan.length > 2 ? 0.1 : 0.45) : 0,
-          ],
-        };
-      }
-    return angles;
-  }
-
   // Joint angles. It reuses the shared pose for heads, ears, scarf and halo.
-  // Calm keeps the arms spread, but nothing moves.
   function pose(genes, time, walking, calm) {
-    if (calm) return spreadArms(genes, 0, 0, false, true);
+    if (calm) return {};
     const s = Math.sin,
       t = time / 1000,
       w = t * (genes.legs > 4 ? 13 : 10) * (1.15 - genes.height * 0.04);
@@ -1481,7 +1716,30 @@ const pinmonCreature = (() => {
           };
         }
     }
-    Object.assign(angles, spreadArms(genes, t, w, walking, false));
+    // Long arms swing less, and so do raised ones. A mantis keeps its still.
+    const loose =
+      (genes.armShape === "mantis" ? 0.12 : 0.6) /
+      Math.max(1, lengths[genes.armLength]);
+    for (let i = 0; i < genes.arms / 2; i++)
+      for (const [end, side] of sides) {
+        const swing = walking ? s(w + (side > 0 ? 0 : Math.PI) + i * 0.9) : 0;
+        const raised = genes.arms > 2 && i === 0;
+        angles["arm" + end + i] = {
+          turn: [
+            swing * loose * (raised ? 0.35 : 1) * (genes.arms > 2 ? 0.6 : 1),
+            0,
+            side * s(t * 2.4 + i) * 0.03,
+          ],
+        };
+        angles["fore" + end + i] = {
+          turn: [
+            (walking && !raised && loose === 0.6 ? -0.35 : 0) +
+              swing * loose * 0.33,
+            0,
+            0,
+          ],
+        };
+      }
     for (let i = 0; i < genes.tails; i++)
       angles["tail" + i] = {
         turn: [

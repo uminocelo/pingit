@@ -11,6 +11,11 @@ const pinmonGenes = (() => {
     height: digits,
     legs: [0, 2, 4, 6, 8],
     arms: [0, 2, 4, 6],
+    armLength: ["short", "medium", "long", "extra long"],
+    armShape: [
+      ...["hands", "monkey", "sloth", "flipper"],
+      ...["pincer", "mantis", "bug"],
+    ],
     tailLength: ["small", "medium", "long"],
     tails: digits,
     tailShape: [
@@ -41,6 +46,8 @@ const pinmonGenes = (() => {
       orientation === "vertical" ? [0, 9, 1, 0, 0] : [4, 2, 8, 3, 4],
     arms: ({ orientation }) =>
       orientation === "vertical" ? [1, 12, 4, 3] : [14, 4, 1, 1],
+    armLength: () => [3, 5, 3, 2],
+    armShape: () => [5, 3, 5, 2, 2, 1, 2],
     tailLength: () => [3, 4, 5],
     tails: ({ tailLength }) =>
       tailLength === "small" ? [1, 9] : [2, 12, 5, 4, 3, 2, 2, 2, 1, 2],
@@ -61,6 +68,19 @@ const pinmonGenes = (() => {
       "legs",
       (o, legs) => o !== "vertical" || legs === 2 || legs === 4,
     ],
+    // Monkeys and sloths have long arms, and penguins short ones.
+    [
+      "armShape",
+      "armLength",
+      (shape, length) =>
+        ({
+          monkey: ["long", "extra long"],
+          sloth: ["extra long"],
+          flipper: ["short", "medium"],
+        })[shape]?.includes(length) ?? true,
+    ],
+    ["dna", "armShape", only(land, ["monkey", "sloth", "mantis"])],
+    ["dna", "armShape", (d, s) => d !== "terrestrial" || s !== "flipper"],
     ["tailLength", "tails", (length, n) => n <= mostTails[length]],
     // Only aerial pinmons fly, and they all do.
     ["dna", "wings", (d, wings) => (d === "aerial") === (wings !== "none")],

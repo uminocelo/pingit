@@ -365,8 +365,8 @@ const pinmonBody = (() => {
   }
   function addArm(kit, arm, end, side) {
     const { part, stage, coat, shade, pale, trail, rim } = kit;
-    const { plate = "#8e8fe1", cuff = "#7173ba" } = kit;
-    const elbow = [side * 0.052, -0.08, -0.006];
+    const { plate = "#8e8fe1", cuff = "#7173ba", long = 1 } = kit;
+    const elbow = [side * 0.052, -0.08 * long, -0.006];
     blob(arm.solid, [0, 0, 0], [0.058, 0.056, 0.06], coat, 2, 0, 14);
     tube(
       arm.solid,
@@ -378,7 +378,7 @@ const pinmonBody = (() => {
       5,
     );
     const fore = part("fore" + end, elbow, "arm" + end);
-    const reach = (t) => [side * t * 0.026, -t * 0.074, t * 0.032];
+    const reach = (t) => [side * t * 0.026, -t * 0.074 * long, t * 0.032];
     blob(fore.solid, [0, 0, 0], [0.046, 0.046, 0.046], coat, 2, 0, 12);
     tube(fore.solid, reach, (t) => 0.046 + t * 0.005, coat, 1, [0, 0, 1], 5);
     const palm = add(reach(1), [side * 0.006, -0.022, 0.008]);
@@ -743,13 +743,17 @@ const pinmonBody = (() => {
       1,
     ];
   }
-  // A matrix for every part, in the order that build returned them.
+  // A matrix for every part, in the order that build returned them. A part
+  // may rest at an angle, and its pose turns it from there.
   function arrange(parts, root, angles) {
     const base = multiply(root, joint([0, 0, 0], angles.root));
     const placed = {};
-    return parts.map(({ name, pivot, parent }) => {
+    return parts.map(({ name, pivot, parent, rest }) => {
       const above = parent ? placed[parent] : base;
-      return (placed[name] = multiply(above, joint(pivot, angles[name])));
+      const own = rest
+        ? multiply(joint(pivot, { turn: rest }), joint([0, 0, 0], angles[name]))
+        : joint(pivot, angles[name]);
+      return (placed[name] = multiply(above, own));
     });
   }
   // Pinmon grows a little at every stage.
