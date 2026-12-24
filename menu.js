@@ -284,6 +284,7 @@ addEventListener("keydown", (e) => {
     memory.open ||
     medalCase.open ||
     wardrobe.open ||
+    prize.open ||
     world.open
   )
     return;
@@ -336,6 +337,7 @@ setInterval(() => {
   else if (gallery.open) galleryInput(x, y, press.a, press.b);
   else if (medalCase.open) medalInput(x, y, press.a, press.b);
   else if (wardrobe.open) wardrobeInput(x, y, press.a, press.b);
+  else if (prize.open) prizeInput(x, y, press.a, press.b);
   else if (memory.open) memoryInput(x, y, press.a, press.b);
   else if (skillTree.open) skillInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);

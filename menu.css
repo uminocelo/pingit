@@ -867,7 +867,7 @@ dialog button:disabled {
   }
 }
 
-:is(#badges, #skills, #medal-case, #wardrobe) {
+:is(#badges, #skills, #medal-case, #wardrobe, #prize) {
   width: min(760px, 94vw);
   max-width: 94vw;
   max-height: 90dvh;
@@ -894,6 +894,7 @@ dialog button:disabled {
 }
 #badge-status,
 #medal-status,
+#prize-status,
 #wardrobe-status,
 #skill-status {
   margin: 0 0 16px;
@@ -1040,7 +1041,7 @@ dialog button:disabled {
   transform: scale(1.35);
   filter: drop-shadow(0 8px 10px #0b082b77);
 }
-:is(#stand, #pieces) button {
+:is(#stand, #pieces, #prizes) button {
   margin: 0;
   border: 1px solid #ffffff20;
   border-radius: 13px;
@@ -1050,26 +1051,26 @@ dialog button:disabled {
 #stand button {
   padding: 8px 12px;
 }
-:is(#stand, #pieces) button[aria-pressed="true"] {
+:is(#stand, #pieces, #prizes) button[aria-pressed="true"] {
   background: #284358;
   border-color: #81ffe4;
 }
-:is(#stand, #pieces) button:focus-visible {
+:is(#stand, #pieces, #prizes) button:focus-visible {
   outline: 2px solid white;
   outline-offset: 2px;
 }
-:is(#stand, #pieces) :is(b, small) {
+:is(#stand, #pieces, #prizes) :is(b, small) {
   display: block;
 }
-:is(#stand, #pieces) b {
+:is(#stand, #pieces, #prizes) b {
   font-size: 15px;
 }
-:is(#stand, #pieces) small {
+:is(#stand, #pieces, #prizes) small {
   font-size: 13px;
   line-height: 1.35;
   color: #dfdcf7;
 }
-#place-title {
+#wardrobe h3 {
   margin: 18px 0 10px;
   font-size: 17px;
 }
@@ -1078,7 +1079,7 @@ dialog button:disabled {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
-#pieces button {
+:is(#pieces, #prizes) button {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1089,11 +1090,30 @@ dialog button:disabled {
 #pieces button[aria-disabled="true"] {
   cursor: default;
 }
-#pieces svg {
+:is(#pieces, #prizes) svg {
   width: 64px;
   height: 64px;
 }
-#skill-goals {
+#prize {
+  width: min(480px, 94vw);
+  padding-top: 8px;
+  text-align: center;
+}
+#prizes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+#prizes button {
+  width: 170px;
+}
+#prizes svg {
+  width: 96px;
+  height: 96px;
+}
+:is(#skill-goals, #piece-goals) {
   margin: 8px 0 0;
   padding-left: 20px;
   color: #e0ddf8;
@@ -1120,7 +1140,7 @@ dialog button:disabled {
   width: 23px;
 }
 @media (max-width: 620px) {
-  :is(#badges, #skills, #medal-case, #wardrobe) {
+  :is(#badges, #skills, #medal-case, #wardrobe, #prize) {
     padding: 0 12px 14px;
   }
   #medal-cards {

@@ -98,6 +98,7 @@ function followMaxi(index) {
   planet.lead(index, () => {
     if (!planetOpen()) return;
     const [name] = regions[index];
+    reportTrip(index);
     maxiSays(
       maxiLines[index] +
         " " +

@@ -6,9 +6,10 @@ import { createHash } from "node:crypto";
 import { migrate, rememberOrigin, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 import sparks from "./sparks.js";
+import { pinmonPieces } from "./pinmon-core/index.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-// Pass "controller" for the gamepad journey or "online" for online saves, "robots" for the capsule and medals, "sparks" for levels. Each journey has its own port
+// Pass "controller" for the gamepad journey or "online" for online saves, "robots" for the capsule and medals, "sparks" for levels, "rewards" for pieces from the games. Each journey has its own port
 // and database, so both can run at the same time.
 const journey = process.argv[2] ?? "main";
 const port = {
@@ -17,6 +18,7 @@ const port = {
   online: 18759,
   robots: 18760,
   sparks: 18761,
+  rewards: 18762,
 }[journey];
 assert.ok(port);
 const origin = "http://127.0.0.1:" + port;
@@ -94,6 +96,19 @@ function seed(i, total, level = 55) {
     },
     Date.now(),
   );
+  // Players of these journeys own the pieces from games already, so no new one
+  // interrupts them. The main one still gets two from postcards.
+  const missing = {
+    main: ["left-data", "chest-data"],
+    controller: [],
+    online: [],
+  };
+  if (missing[journey])
+    for (const { id } of pinmonPieces.list)
+      if (!missing[journey].includes(id))
+        db.prepare(
+          "INSERT OR IGNORE INTO pieces(profile,piece,got_at) VALUES(?,?,0)",
+        ).run(key, id);
 }
 const server = (await import("./server.mjs"))
   .createPingitServer()
@@ -385,6 +400,10 @@ try {
     await robotJourney();
     assert.deepEqual(errors, []);
     console.log("Robot browser checks passed");
+  } else if (journey === "rewards") {
+    await rewardsJourney();
+    assert.deepEqual(errors, []);
+    console.log("Pieces from the games passed");
   } else if (journey === "sparks") {
     await sparksJourney();
     assert.deepEqual(errors, []);
@@ -971,6 +990,140 @@ try {
     assert.deepEqual(await p.evaluate(() => wornOutfit()), { chest: "" });
   }
   // One GitHub account in two browsers.
+  async function rewardsJourney() {
+    seed(1, 600, 110);
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
+    const row = (query) => db.prepare(query).get();
+    const feat = (kind) =>
+      db
+        .prepare("SELECT n FROM feats WHERE profile='github:1' AND kind=?")
+        .get(kind)?.n;
+    const worn = () =>
+      JSON.parse(
+        row("SELECT worn FROM outfits WHERE profile='github:1'")?.worn ?? "{}",
+      );
+    const fresh = () => row("SELECT count(*) AS n FROM pieces WHERE fresh=1").n;
+    const p = await open(1);
+    await p.waitForFunction(() => snapshot?.counts);
+    const key = await p.evaluate(() => account.saveKey);
+    const leave = async (game, change) => {
+      await p.evaluate((name) => (location.hash = name), game);
+      await p.waitForSelector("iframe");
+      await p.waitForFunction(
+        () =>
+          document.querySelector("iframe").contentDocument?.readyState ===
+          "complete",
+      );
+      await p.evaluate(change, key);
+      await p.evaluate(() => (location.hash = ""));
+    };
+    const prize = p.locator("#prize");
+    // A climb that passes 50 m gives two pieces. One of them came with Go.
+    await leave("skyrunner", (key) =>
+      localStorage.setItem("pingoBest:" + key, 70),
+    );
+    await p.locator("#prize[open]").waitFor();
+    assert.equal(feat("climb"), 70);
+    assert.match(await prize.innerText(), /Climb 50 m in Skyrunner · Done/);
+    assert.equal(await p.locator("#prizes button").count(), 1);
+    if (process.env.SHOTS)
+      await p.screenshot({ path: process.env.SHOTS + "/prize.png" });
+    const before = await p.evaluate(() => poseArt(currentStage));
+    await p.keyboard.press("Enter");
+    await prize.getByText("Your robot wears it").waitFor();
+    assert.deepEqual(worn(), { head: "web" });
+    assert.notEqual(await p.evaluate(() => poseArt(currentStage)), before);
+    await p.keyboard.press("ArrowDown");
+    await p.keyboard.press("Enter");
+    await p.waitForFunction(() => !prize.open);
+    await p.waitForTimeout(200);
+    assert.equal(fresh(), 0);
+    // The same climb gives nothing again.
+    await p.reload();
+    await p.waitForFunction(() => snapshot?.counts?.climb === 70);
+    await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => prize.open), false);
+
+    // Good care counts once a day, and only when pinmon is well.
+    const pet = (full, xp) =>
+      p.evaluate(
+        ([key, full, xp]) =>
+          withPets("readwrite", (pets) => {
+            pets.put(
+              { ...hatch(Date.now()), full, joy: 80, energy: 80, xp },
+              key,
+            );
+          }),
+        [key, full, xp],
+      );
+    await leave("tamagotchi", () => {});
+    await p.waitForTimeout(300);
+    await pet(20, 3);
+    await p.evaluate(() => refresh());
+    await p.waitForTimeout(400);
+    assert.equal(feat("care"), undefined);
+    await pet(80, 4);
+    await p.evaluate(() => refresh());
+    await p.locator("#prize[open]").waitFor();
+    assert.equal(feat("care"), 1);
+    assert.equal(await p.locator("#prizes button").count(), 2);
+    await p.keyboard.press("Escape");
+    await pet(80, 5);
+    await p.evaluate(() => refresh());
+    await p.waitForTimeout(400);
+    assert.equal(feat("care"), 1);
+
+    // A lost answer is sent again at the next visit home.
+    await p.route("**/api/pinmon/feat*", (route) => route.abort());
+    await leave("skyrunner", (key) =>
+      localStorage.setItem("pingoBest:" + key, 230),
+    );
+    await p.waitForTimeout(300);
+    assert.equal(feat("climb"), 70);
+    await p.unroute("**/api/pinmon/feat*");
+    await p.evaluate(() => refresh());
+    await p.locator("#prize[open]").waitFor();
+    assert.equal(feat("climb"), 230);
+    await p.keyboard.press("Escape");
+
+    // A Memory Card brings its score, but no pieces.
+    const owned = row("SELECT count(*) AS n FROM pieces").n;
+    await p.evaluate(async () => {
+      const card = await readLocal();
+      await insertCard({ ...card, best: 700, pet: { ...card.pet, xp: 90 } });
+      refresh();
+    });
+    await p.waitForTimeout(500);
+    assert.equal(await p.evaluate(() => bestClimb()), 700);
+    assert.equal(feat("climb"), 230);
+    assert.equal(row("SELECT count(*) AS n FROM pieces").n, owned);
+
+    // Maxi's trips count when they arrive, and the piece shows at home.
+    await p.evaluate(() => openWorld());
+    await p.waitForFunction(() => planetOpen());
+    await p.locator(".planet-stop").nth(4).click({ force: true });
+    await p.locator(".maxi", { hasText: "Enter Historical" }).waitFor({
+      timeout: 25000,
+    });
+    await p.waitForFunction(() => snapshot.counts["trip-historical"]);
+    assert.equal(await p.evaluate(() => prize.open), false);
+    await p.evaluate(() => world.close());
+    await p.locator("#prize[open]").waitFor();
+    await p.keyboard.press("Escape");
+
+    // The Armor page tells what comes next.
+    await p.evaluate(() => openWardrobe());
+    const goals = await p.locator("#piece-goals").innerText();
+    assert.match(goals, /Climb 300 m in Skyrunner \(230 of 300\)/);
+    assert.match(goals, /on 3 days.*\(1 of 3\)/);
+    assert.match(goals, /Maxi/);
+    assert.match(goals, /postcard/);
+    if (process.env.SHOTS) {
+      await p.locator("#piece-goals").scrollIntoViewIfNeeded();
+      await p.screenshot({ path: process.env.SHOTS + "/goals.png" });
+    }
+    await p.context().close();
+  }
   async function onlineJourney() {
     seed(7, 600);
     db.exec("UPDATE rank_history SET revealed_at=earned_at");
@@ -1444,10 +1597,17 @@ try {
       assert.match(await frame.locator("#task").innerText(), /collected/);
       return sky.evaluate(() => score());
     }
+    // A new postcard gives a piece at home.
+    const newPiece = async (name) => {
+      await p.locator("#prize[open]", { hasText: name }).waitFor();
+      await p.keyboard.press("Escape");
+      await p.waitForFunction(() => !prize.open);
+    };
     const firstScore = await runRoute(p);
     assert.equal(await game().evaluate(() => echo > 0 && ripple > 0), true);
     await go("");
     await p.waitForSelector("iframe", { state: "detached" });
+    await newPiece("Three skies");
     await go("skyrunner");
     assert.equal(await runRoute(p), firstScore);
     assert.match(await pet.locator("#task").innerText(), /already collected/);
@@ -1485,6 +1645,7 @@ try {
     await pet.getByText("Postcard collected!").waitFor();
     await go("");
     await p.waitForSelector("iframe", { state: "detached" });
+    await newPiece("Message isles");
     await p.evaluate(() => openGallery());
     await p.locator('[data-route="message-isles"]:not(.missing)').waitFor();
     assert.match(await p.locator("#gallery-status").innerText(), /^2 of 4/);

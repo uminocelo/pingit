@@ -13,11 +13,15 @@ import {
   deleteProfile,
   meetRobot,
   readOrigin,
+  readCounts,
+  readFreshPieces,
   readOutfit,
   readPieces,
   readSparks,
+  recordFeat,
   rememberOrigin,
   saveSnapshot,
+  seePieces,
   spendSpark,
 } from "./storage.mjs";
 import sparks from "./sparks.js";
@@ -317,7 +321,7 @@ test("players from before meet their robot once, and new ones already know it", 
  INSERT INTO pinmons(profile,best_half_xp,created_at) VALUES('github:1',9,1),('github:2',9,1);
  INSERT INTO origins(profile,elements,created,choice) VALUES
  ('github:1','["fire"]',5,'kept'),('github:2','["wind","water"]',6,'hatched'),('github:3','[]',7,'hatched');
- DROP TABLE pieces; DROP TABLE outfits;
+ DROP TABLE pieces; DROP TABLE outfits; DROP TABLE feats;
  PRAGMA user_version=17;`);
   migrate(db);
   const origin = (n) => readOrigin(db, "github:" + n);
@@ -416,7 +420,7 @@ test("ranks replace stages, keep their dates and add to Sparks already spent", (
  ALTER TABLE pinmons ADD COLUMN stage TEXT NOT NULL DEFAULT '';
  CREATE TABLE stage_history(profile TEXT NOT NULL REFERENCES pinmons(profile),stage TEXT NOT NULL,
  earned_at INTEGER NOT NULL,half_xp INTEGER NOT NULL,revealed_at INTEGER,PRIMARY KEY(profile,stage)) STRICT;
- DROP TABLE pieces; DROP TABLE outfits;
+ DROP TABLE pieces; DROP TABLE outfits; DROP TABLE feats;
  PRAGMA user_version=14;`);
   const stages = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
   for (const [i, stage] of stages.entries()) {
@@ -500,7 +504,9 @@ test("players start with the pieces of their languages and keep every one", (t) 
   assert.deepEqual(readOutfit(db, id), { head: "scripting", chest: "" });
 
   // The database as version 18 had it. Old snapshots only have the bytes.
-  db.exec("DROP TABLE pieces; DROP TABLE outfits; PRAGMA user_version=18;");
+  db.exec(
+    "DROP TABLE pieces; DROP TABLE outfits; DROP TABLE feats; PRAGMA user_version=18;",
+  );
   db.prepare("INSERT INTO public_snapshots VALUES(?,?,?)").run(
     ...["github:5", 50, '{"total":1,"languageBytes":{"Go":9}}'],
   );
@@ -515,4 +521,65 @@ test("players start with the pieces of their languages and keep every one", (t) 
   deleteProfile(db, id);
   assert.deepEqual([readPieces(db, id), readOutfit(db, id)], [[], {}]);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("goals in the games give pieces once, and nothing is ever lost", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  db.exec("INSERT INTO profiles VALUES('github:4','ana'),('github:5','bo')");
+  const id = "github:4",
+    day = 86400000;
+  const fresh = () => readFreshPieces(db, id);
+  // The highest climb counts, and passing two goals gives both.
+  assert.equal(recordFeat(db, id, "climb", 40, 1), true);
+  assert.deepEqual(fresh(), []);
+  recordFeat(db, id, "climb", 120, 2);
+  const climbed = [
+    ...["head-web", "head-systems", "forearms-web", "forearms-systems"],
+  ];
+  assert.deepEqual(fresh(), climbed);
+  recordFeat(db, id, "climb", 60, 3);
+  assert.equal(readCounts(db, id).climb, 120);
+  // One day of care per day, with or without days between them.
+  for (const at of [day, day + 5, 9 * day, 20 * day])
+    recordFeat(db, id, "care", 1, at);
+  assert.equal(readCounts(db, id).care, 3);
+  assert(fresh().includes("forearms-apps") && !fresh().includes("legs-apps"));
+  recordFeat(db, id, "trip-historical");
+  recordFeat(db, id, "trip-historical");
+  assert(fresh().includes("forearms-data"));
+  for (const bad of [
+    ...[
+      ["climb", 0],
+      ["climb", 1.5],
+      ["climb", NaN],
+      ["climb", 1e7],
+    ],
+    ...[["care", 5], ["trip-moon"], ["postcard-first-route"], [null]],
+  ])
+    assert.equal(recordFeat(db, id, ...bad), false, String(bad));
+  // Seen pieces stay owned.
+  seePieces(db, id, climbed);
+  assert(fresh().every((piece) => !climbed.includes(piece)));
+  assert(climbed.every((piece) => readPieces(db, id).includes(piece)));
+  assert.deepEqual(readPieces(db, "github:5"), []);
+
+  // The database as version 19 had it: postcards and online saves count.
+  db.exec(`DROP TABLE feats; DROP TABLE pieces; CREATE TABLE pieces(
+ profile TEXT NOT NULL, piece TEXT NOT NULL, got_at INTEGER NOT NULL, PRIMARY KEY(profile,piece)) STRICT;
+ INSERT INTO pieces VALUES('github:5','head-web',1);
+ INSERT INTO unlocks VALUES('github:5','iron-peaks',1),('github:5','pages',1);
+ INSERT INTO profiles VALUES('nickname:x','x');
+ INSERT INTO saves VALUES('github:5','r',7,'{"best":55}'),('github:4','r',7,'{"best":0}'),('nickname:x','r',7,'{"best":55}');
+ PRAGMA user_version=19;`);
+  migrate(db);
+  assert.deepEqual(readCounts(db, "github:5"), {
+    ...{ climb: 55, "postcard-iron-peaks": 1 },
+  });
+  assert.deepEqual(readFreshPieces(db, "github:5").sort(), [
+    ...["head-systems", "right-data", "right-functional"],
+  ]);
+  assert.deepEqual(readCounts(db, id), {});
+  assert.deepEqual(readPieces(db, "nickname:x"), []);
 });

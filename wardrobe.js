@@ -56,11 +56,19 @@ function dressed(place, choice) {
   const { [place]: _, ...rest } = wornOutfit();
   return choice === "auto" ? rest : { ...rest, [place]: choice };
 }
-function howToGet({ place, kind }) {
-  if (place === "shoulders")
-    return `Learn the ${pinmonPieces.kindName(kind)} element.`;
-  const [first, second] = pinmonArmor.known[kind].split(",");
-  return `Use a ${pinmonPieces.kindName(kind)} language on GitHub, like ${first} or ${second}.`;
+// The ways to get a piece, the one in the games first.
+function howToGet({ id, place, kind }) {
+  const goal = account.verified && pingitGoals.goalOf(id);
+  const name = pinmonPieces.kindName(kind);
+  const [first, second] = (pinmonArmor.known[kind] ?? "").split(",");
+  const language =
+    place === "shoulders"
+      ? `Learn the ${name} element`
+      : `Use a ${name} language on GitHub, like ${first} or ${second}`;
+  return {
+    short: (goal ? goal.text : language) + ".",
+    full: (goal ? goalLine(goal) + ". Or: " : "") + language + ".",
+  };
 }
 // A message stays until the player does something else.
 function showOnRobot(message = said) {
@@ -92,7 +100,7 @@ function tryPiece(choice) {
   showOnRobot("");
 }
 let tapped = false;
-function pieceCard(choice, title, text, art, locked = "") {
+function pieceCard(choice, title, text, art, locked = null) {
   const card = element("button", "");
   card.dataset.piece = choice;
   card.setAttribute(
@@ -101,12 +109,12 @@ function pieceCard(choice, title, text, art, locked = "") {
   );
   card.setAttribute("aria-disabled", String(!!locked));
   card.innerHTML = art;
-  card.append(element("b", title), element("small", locked || text));
+  card.append(element("b", title), element("small", locked?.short ?? text));
   const show = () => {
     if (!locked) return tryPiece(choice);
-    if (said === locked) return;
+    if (said === locked.full) return;
     trying = null;
-    showOnRobot(locked);
+    showOnRobot(locked.full);
   };
   card.onfocus = show;
   // A resting mouse does not count when the page below it changes.
@@ -186,7 +194,7 @@ function renderWardrobe(message) {
           piece.name,
           pinmonPieces.kindName(piece.kind),
           draw(piece.kind, !piece.have),
-          piece.have ? "" : howToGet(piece),
+          piece.have ? null : howToGet(piece),
         ),
       ),
     pieceCard("", "Empty", "Wear nothing here", ""),
@@ -196,13 +204,15 @@ function renderWardrobe(message) {
   );
   if (key)
     q(`#wardrobe [data-${key}="${here[key]}"]`)?.focus({ preventScroll: true });
+  q("#piece-goals").replaceChildren(...goalRows());
   showOnRobot(message);
 }
-async function wearPiece(choice) {
-  if (choosing || choice === choiceOf(wornOutfit(), dressing)) return;
-  const outfit = dressed(dressing, choice);
+// Saves the outfit and shows it everywhere. Returns what went wrong, if
+// anything did.
+async function saveOutfit(outfit) {
+  if (choosing) return "Still saving. Try again.";
   choosing = true;
-  let message = "Your robot wears it now.";
+  let problem = null;
   try {
     if (account.verified) {
       const response = await fetch(
@@ -216,15 +226,20 @@ async function wearPiece(choice) {
       loadSync();
     } else localStorage.setItem(localOutfit(), JSON.stringify(outfit));
   } catch {
-    message = "That did not work. Nothing changed. Try again.";
+    problem = "That did not work. Nothing changed. Try again.";
   } finally {
     choosing = false;
   }
-  trying = null;
   updateAvatar(currentStage);
   shareAppearance();
-  renderWardrobe(message);
   render();
+  return problem;
+}
+async function wearPiece(choice) {
+  if (choosing || choice === choiceOf(wornOutfit(), dressing)) return;
+  const problem = await saveOutfit(dressed(dressing, choice));
+  trying = null;
+  renderWardrobe(problem ?? "Your robot wears it now.");
 }
 function openWardrobe() {
   dressing = "head";

@@ -190,7 +190,7 @@ Every pinmon becomes a robot with a skeleton, armor and medals. This replaces th
 
 1. [x] 18.1 A list of 47 pieces. Players own those of their languages and elements for good.
 2. [x] 18.2 An Armor page to try pieces on the robot and wear them. Outfits show in the menus, games, planet and cards.
-3. [ ] 18.3 Pieces as rewards from Skyrunner, Tamagotchi and the Language atlas.
+3. [x] 18.3 Pieces as rewards from Skyrunner, Tamagotchi and the Language atlas.
 4. [ ] 18.4 Three special sets and paints.
 5. [ ] 18.5 Final checks, then the Arena.
 

@@ -7,6 +7,7 @@ function refresh() {
     el("profile").textContent = name;
     el("inventory").textContent = pet.food + " snacks";
     updatePet(pet);
+    reportPlay(pet);
   }
   function unavailable() {
     if (current !== revision) return;
@@ -103,6 +104,7 @@ function route() {
   if (memory.open) memory.close();
   if (medalCase.open) medalCase.close();
   if (wardrobe.open) wardrobe.close();
+  if (prize.open) prize.close("defer");
   if (world.open) world.close();
   if (journal.open) journal.close();
   if (evolution.open) evolution.close("defer");
