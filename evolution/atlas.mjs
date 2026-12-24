@@ -40,6 +40,14 @@ function describe(row) {
   };
 }
 
+// Skyrunner routes. An id is also the saved postcard, so never rename one.
+export const routes = [
+  ["first-route", "Three skies", ["Erlang", "Elixir", "Gleam"]],
+  ["iron-peaks", "Iron peaks", ["C", "Go", "Zig"]],
+  ["message-isles", "Message isles", ["Simula", "Smalltalk", "Ruby"]],
+  ["lambda-heights", "Lambda heights", ["ML", "Haskell", "Elm"]],
+];
+
 const regionTags = [
   ["Functional", /\bfunctional\b/i],
   ["Systems", /\bsystems programming\b/i],

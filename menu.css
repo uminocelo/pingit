@@ -1089,3 +1089,50 @@ dialog button:disabled {
 #removal > p {
   white-space: normal;
 }
+#gallery {
+  width: min(760px, 94vw);
+  max-width: 94vw;
+  max-height: 90dvh;
+  border-radius: 22px;
+  background: linear-gradient(150deg, #383562, #1d1937);
+  font-size: 16px;
+  padding: 0 22px 22px;
+  scrollbar-width: thin;
+}
+#gallery-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 18px;
+}
+#gallery figure {
+  margin: 0;
+}
+#gallery .postcard {
+  width: 100%;
+  margin: 0 0 8px;
+}
+#gallery small {
+  display: block;
+  margin-top: 3px;
+  opacity: 0.8;
+}
+.postcard.missing {
+  border-style: dashed;
+  border-color: #fff1cb80;
+  filter: grayscale(0.85) brightness(0.65);
+}
+.postcard[data-route="iron-peaks"] {
+  background:
+    radial-gradient(circle at 73% 30%, #ffd2a1 0 9%, transparent 9.5%),
+    linear-gradient(#17324d, #3f7f8c 50%, #ffb46b 78%);
+}
+.postcard[data-route="message-isles"] {
+  background:
+    radial-gradient(circle at 24% 60%, #ffdfe9 0 11%, transparent 11.5%),
+    linear-gradient(#5b2148, #d0587e 48%, #ffd08a 78%);
+}
+.postcard[data-route="lambda-heights"] {
+  background:
+    radial-gradient(circle at 42% 58%, #e8fff6 0 8%, transparent 8.5%),
+    linear-gradient(#12343b, #2e8b75 50%, #c8f0a0 80%);
+}

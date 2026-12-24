@@ -194,6 +194,20 @@ try {
     await press(DOWN);
     assert.equal(await inGame(() => document.activeElement.id), "route");
     await press(A);
+    await frame.locator("#stop.picking").waitFor();
+    assert.equal(await frame.locator("#answers button").count(), 5);
+    // B leaves the picker without leaving the game.
+    await press(B);
+    assert.equal(await inGame(() => mode), "ready");
+    assert.equal(await inGame(() => document.activeElement.id), "route");
+    await press(A);
+    await press(DOWN);
+    await press(UP);
+    assert.match(
+      await inGame(() => document.activeElement.textContent),
+      /^Three skies/,
+    );
+    await press(A);
     for (const answer of [".erl", ".ex", ".gleam"]) {
       await frame.locator("#stop").waitFor();
       await page.waitForTimeout(90);
@@ -452,6 +466,7 @@ try {
         }
       });
       await frame.locator("#route").click();
+      await frame.getByRole("button", { name: /^Three skies/ }).click();
       for (const answer of [".erl", ".ex", ".gleam"]) {
         await frame.locator("#stop").waitFor();
         if (answer === ".erl") {
@@ -477,7 +492,37 @@ try {
     await p.keyboard.press("ArrowRight");
     await p.keyboard.press("ArrowDown");
     await p.keyboard.press("Enter");
-    await p.waitForSelector(".postcard");
+    await p.locator("#gallery[open]").waitFor();
+    await p.locator('[data-route="first-route"]').waitFor();
+    assert.match(await p.locator("#gallery-status").innerText(), /^1 of 4/);
+    assert.equal(await p.locator("#gallery .missing").count(), 3);
+    await p.keyboard.press("Escape");
+
+    // A second route has its own postcard and leaves the first alone.
+    await go("skyrunner");
+    await pet.locator("#route").waitFor();
+    await game().evaluate(() => {
+      for (const [i, island] of state.islands.entries()) {
+        island.x = 200;
+        island.y = i * 90;
+      }
+    });
+    await pet.locator("#route").click();
+    assert.match(
+      await pet.getByRole("button", { name: /^Three skies/ }).innerText(),
+      /Collected/,
+    );
+    await pet.getByRole("button", { name: /^Message isles/ }).click();
+    for (const answer of ["Simula", ".st", ".rb"]) {
+      await pet.locator("#stop").waitFor();
+      await pet.getByRole("button", { name: answer, exact: true }).click();
+    }
+    await pet.getByText("Postcard collected!").waitFor();
+    await go("");
+    await p.waitForSelector("iframe", { state: "detached" });
+    await p.evaluate(() => openGallery());
+    await p.locator('[data-route="message-isles"]:not(.missing)').waitFor();
+    assert.match(await p.locator("#gallery-status").innerText(), /^2 of 4/);
     await p.keyboard.press("Escape");
     await go("tamagotchi");
     await pet.locator("#pet image").waitFor();
@@ -535,7 +580,7 @@ try {
       hasTouch: true,
     });
     assert.equal(await runRoute(mobile), firstScore);
-    assert.equal(await mobile.evaluate(() => hasPostcard()), true);
+    assert.equal(await mobile.evaluate(() => hasPostcard("first-route")), true);
     assert.equal(
       db
         .prepare("SELECT count(*) n FROM unlocks WHERE reward='first-route'")
@@ -563,6 +608,7 @@ try {
     await leaving.evaluate(async () => {
       localStorage["pingoBest:github:5"] = 7;
       localStorage["pingoBest:github:6"] = 8;
+      localStorage["pingit:iron-peaks:github:5"] = 1;
       const db = await new Promise((resolve) => {
         const req = indexedDB.open("pingo-tamagotchi", 1);
         req.onupgradeneeded = () => {
@@ -600,7 +646,9 @@ try {
         return [
           await keys("pets"),
           await keys("events"),
-          localStorage["pingoBest:github:5"] ?? null,
+          localStorage["pingoBest:github:5"] ??
+            localStorage["pingit:iron-peaks:github:5"] ??
+            null,
           localStorage["pingoBest:github:6"],
         ];
       }),

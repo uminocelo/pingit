@@ -142,6 +142,40 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     await get("/auth/nickname", "", new URLSearchParams({ login })),
   );
   assert.equal((await postcard(nick)).status, 403);
+  const routes = await (await get("/api/atlas?routes", nick)).json();
+  assert.deepEqual(
+    routes.map((route) => route.id),
+    ["first-route", "iron-peaks", "message-isles", "lambda-heights"],
+  );
+  const collect = (route, answers) =>
+    request(
+      origin +
+        "/api/atlas/postcard?" +
+        new URLSearchParams([
+          ["route", route],
+          ...answers.map((value) => ["answer", value]),
+        ]),
+      {
+        method: "POST",
+        headers: {
+          cookie: verified,
+          origin,
+          "x-pingit-profile": "github:123",
+        },
+      },
+    );
+  const metal = [".c", ".go", ".zig"];
+  assert.equal((await collect("unknown", metal)).status, 400);
+  assert.equal((await collect("stars-1000", metal)).status, 400);
+  assert.equal((await collect("message-isles", metal)).status, 400);
+  assert.equal((await collect("iron-peaks", metal)).status, 201);
+  assert.equal((await collect("iron-peaks", metal)).status, 204);
+  assert.deepEqual(
+    (await (await get("/api/pinmon", verified)).json()).unlocks
+      .map((x) => x.reward)
+      .sort(),
+    ["first-route", "iron-peaks"],
+  );
   assert.equal((await session(nick)).saveKey, "nickname:testuser");
   assert.equal((await get("/api/atlas")).status, 401);
   assert.equal((await get("/api/atlas?regions")).status, 401);
