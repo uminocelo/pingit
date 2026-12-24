@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Language atlas is now a small 3D planet. Walk your pinmon to six stops, or
+  ask Maxi to guide you. The list is still available.
 - Move your pet and best score to another browser with a Memory Card file,
   under Games. You can switch back to the save you replaced.
 - A card also carries pinmon's evolved form, so a nickname can show it. Files

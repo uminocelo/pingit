@@ -119,6 +119,22 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 2. [x] 12.2 Host for friends from a personal computer over HTTPS, with sign-in, access, uptime and moving to a server covered.
 3. [x] 12.3 Keep verified saves on the server if the player opts in. Ask when two devices changed the pet.
 
+### M13 · Atlas planet
+
+1. [x] 13.1 Walk pinmon around a 3D planet with six region stops, using keyboard, touch or controller. Keep the list for browsers without WebGL.
+2. [x] 13.2 Meet Maxi, who introduces the planet and guides pinmon to a stop.
+3. [ ] 13.3 Adjust the look, speed and Maxi's lines after the owner has played it.
+
+## Ideas for more games
+
+Not scheduled. Each would live in its own repository, work alone, support controllers and keep evolution cosmetic.
+
+- **Pingit Arena** (suggested first): 2–4 players on one screen knock pinmons off floating islands, with computer opponents and guest Memory Cards.
+- **Pingit Kart**: top-down races on tracks themed on programming languages, for one or two players.
+- **Pingit Beats**: press buttons in time with the music, for one or two players.
+- **Pingit Dungeon**: small random dungeons, with a new one each day.
+- **Friends board**: pinmon, stage and best scores of players on the same Pingit who choose to appear.
+
 ## Release checks
 
 - Run `node evolution/progression.test.mjs`, both games' `node test.js` suites and the new integration tests for sync, migration, sessions and route rewards. Use recorded synthetic fixtures in automated tests.

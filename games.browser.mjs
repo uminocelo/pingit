@@ -112,6 +112,7 @@ try {
       window.__rumbles = 0;
       window.__polls = 0;
       Navigator.prototype.getGamepads = () => {
+        if (window.__peek) return [window.__pad];
         window.__polls++;
         const pad = window.__pad;
         // A tap lasts exactly one read, so it can neither be missed nor
@@ -277,7 +278,39 @@ try {
     assert.equal(await focused(), "feed");
     await goHome();
 
-    for (let i = 0; i < 3; i++) await press(DOWN);
+    // Walk the atlas planet with the stick and talk to Maxi. Walking reads
+    // the pad on every frame, which must not use up a one-read tap.
+    await page.evaluate(() => {
+      const read = planetInput;
+      planetInput = () => {
+        window.__peek = true;
+        try {
+          return read();
+        } finally {
+          window.__peek = false;
+        }
+      };
+    });
+    await press(DOWN);
+    await press(DOWN);
+    assert.equal(await item(), "Language atlas");
+    await press(A);
+    await page.getByRole("button", { name: "Talk to Maxi" }).waitFor();
+    await press(A);
+    await page.locator(".maxi").waitFor();
+    await press(B);
+    await page.locator(".maxi").waitFor({ state: "detached" });
+    const from = await page.evaluate(() => [...planet.player.at]);
+    await setPad([], [0, -1]);
+    await page.waitForFunction(
+      (from) => planetMath.angle(from, planet.player.at) > 0.1,
+      from,
+    );
+    await setPad([]);
+    await press(B);
+    assert.equal(await page.evaluate(() => world.open), false);
+
+    await press(DOWN);
     assert.equal(await item(), "Memory Card");
     await press(A);
     const inHub = () => page.evaluate(() => document.activeElement.id);
@@ -507,6 +540,40 @@ try {
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");
       const world = page.locator("#world");
+      await world.locator(".planet canvas").waitFor();
+      // Hold a key to walk. Pinmon moves and Maxi can be met on the way.
+      const at = () => page.evaluate(() => [...planet.player.at]);
+      const start = await at();
+      await world.getByRole("button", { name: "Talk to Maxi" }).waitFor();
+      await page.keyboard.down("ArrowUp");
+      await page.waitForFunction(
+        (from) => planetMath.angle(from, planet.player.at) > 0.1,
+        start,
+      );
+      await page.keyboard.up("ArrowUp");
+      const stopped = await at();
+      await page.waitForTimeout(80);
+      assert.ok(
+        await page.evaluate(
+          (from) => planetMath.angle(from, planet.player.at) < 0.1,
+          stopped,
+        ),
+      );
+      // Maxi leads to a stop, which opens the same region screen.
+      await page.evaluate(() => talkToMaxi());
+      const maxi = world.locator(".maxi");
+      assert.equal(await maxi.getByRole("button").count(), 8);
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Enter");
+      await maxi
+        .getByRole("button", { name: "Enter Systems" })
+        .waitFor({ timeout: 20000 });
+      await page.keyboard.press("Enter");
+      await world.getByRole("searchbox").waitFor();
+      assert.equal(await world.locator("h2").innerText(), "Systems");
+      await world.locator("#world-back").click();
+      await world.getByRole("button", { name: "Enter Systems" }).waitFor();
+      await world.getByRole("button", { name: "List view" }).click();
       await world.locator(".world-grid button").first().waitFor();
       assert.equal(await world.locator(".world-grid button").count(), 6);
       await page.keyboard.press("ArrowRight");
