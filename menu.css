@@ -1136,3 +1136,68 @@ dialog button:disabled {
     radial-gradient(circle at 42% 58%, #e8fff6 0 8%, transparent 8.5%),
     linear-gradient(#12343b, #2e8b75 50%, #c8f0a0 80%);
 }
+
+#memory {
+  width: min(680px, 94vw);
+  max-width: 94vw;
+  max-height: 90dvh;
+  border-radius: 22px;
+  background: linear-gradient(150deg, #383562, #1d1937);
+  font-size: 16px;
+  padding: 0 22px 22px;
+  scrollbar-width: thin;
+}
+#memory-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 16px;
+}
+#memory article {
+  background: linear-gradient(160deg, #23223f, #14132a);
+  border: 1px solid #ffffff2e;
+  border-radius: 10px 26px 10px 10px;
+  padding: 0 18px 14px;
+  box-shadow: inset 0 -8px 0 #ffffff0d;
+}
+#memory h3 {
+  margin: 0 0 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ffffff2e;
+  font-size: 14px;
+  color: #a6fce9;
+}
+#memory article div {
+  float: right;
+  width: 72px;
+}
+#memory article svg {
+  width: 72px;
+  height: 72px;
+}
+#memory strong {
+  font-size: 18px;
+  letter-spacing: 0;
+}
+#memory article p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #e0ddf8;
+}
+#memory-status {
+  min-height: 1.45em;
+}
+#memory-main:not([hidden]),
+#memory-choice:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#memory-main button,
+#memory-choice button {
+  margin: 0;
+  border: 1px solid #ffffff3d;
+}
+#memory small {
+  flex-basis: 100%;
+  color: #d0d1ea;
+}

@@ -101,6 +101,7 @@ function route() {
   if (removal.open) removal.close();
   if (badges.open) badges.close();
   if (gallery.open) gallery.close();
+  if (memory.open) memory.close();
   if (world.open) world.close();
   if (journal.open) journal.close();
   if (evolution.open) evolution.close("defer");

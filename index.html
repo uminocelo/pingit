@@ -150,6 +150,30 @@
     <p id="gallery-status" role="status"></p>
     <div id="gallery-cards"></div>
   </dialog>
+  <dialog id="memory" aria-labelledby="memory-title">
+    <div class="badge-head">
+      <h2 id="memory-title">Memory Card</h2>
+      <button id="close-memory">Back</button>
+    </div>
+    <div id="memory-cards"></div>
+    <p id="memory-status" role="status"></p>
+    <div id="memory-main">
+      <button id="memory-save">Save to a file</button>
+      <button id="memory-load">Load a file</button>
+      <button id="memory-restore" hidden>Previous save</button>
+      <small>Loading a card never changes your evolution XP.</small>
+    </div>
+    <div id="memory-choice" hidden>
+      <button id="memory-keep">Keep current</button>
+      <button id="memory-use">Use this one</button>
+    </div>
+    <input
+      id="memory-file"
+      type="file"
+      accept=".json,application/json"
+      hidden
+    />
+  </dialog>
   <dialog id="world" aria-labelledby="world-title">
     <div class="world-head">
       <button id="world-back">‹ Back</button>
@@ -170,6 +194,8 @@
   <script src="world.js"></script>
   <script src="badges.js"></script>
   <script src="postcards.js"></script>
+  <script src="card.js"></script>
+  <script src="memory.js"></script>
   <script src="publish.js"></script>
   <script src="removal.js"></script>
   <script src="hub.js"></script>

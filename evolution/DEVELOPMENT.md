@@ -113,6 +113,12 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 2. [x] 11.2 Choose a route from a picker with keyboard, touch or controller. Keep existing postcards.
 3. [x] 11.3 Show one postcard per route in Records.
 
+### M12 · Memory Card
+
+1. [x] 12.1 Move saves between browsers with a checked card file. Compare before replacing, and keep the replaced save.
+2. [ ] 12.2 Host for friends from a personal computer over HTTPS, with sign-in, access, uptime and moving to a server covered.
+3. [ ] 12.3 Keep verified saves on the server if the player opts in. Ask when two devices changed the pet.
+
 ## Release checks
 
 - Run `node evolution/progression.test.mjs`, both games' `node test.js` suites and the new integration tests for sync, migration, sessions and route rewards. Use recorded synthetic fixtures in automated tests.

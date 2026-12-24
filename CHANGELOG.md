@@ -1,5 +1,10 @@
 # Pingit releases
 
+## Unreleased
+
+- Move your pet and best score to another browser or a friend's Pingit with a
+  Memory Card file, under Games. You can switch back to the save you replaced.
+
 ## v0.3.0 · New routes and resumable sync
 
 Climb three new language routes, collect their postcards and sync large

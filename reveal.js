@@ -28,6 +28,7 @@ function canReveal() {
     !removal.open &&
     !badges.open &&
     !gallery.open &&
+    !memory.open &&
     !document.hidden &&
     !modal.open &&
     !evolution.open

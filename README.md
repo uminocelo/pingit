@@ -42,7 +42,8 @@ discarded after reading identity. The SQLite database stores profiles and
 hashed session identifiers in the profiles volume. Container restarts preserve
 them. Removing the volume deletes them.
 
-Hosted pets, event history and Skyrunner records stay in this browser.
+Hosted pets, event history and Skyrunner records stay in this browser
+unless you move them with a [Memory Card](#memory-card).
 Verified saves follow the numeric GitHub ID across renames. Unverified
 nicknames get separate local slots. On first opening Tamagotchi with an empty slot,
 a standalone save matching the current username offers **Copy save** or
@@ -263,6 +264,26 @@ landings. Postcards are cosmetic and do not grant XP.
 
 Routes are listed in `evolution/atlas.mjs`. A route's id is also its saved
 postcard, so never rename one. `GET /api/atlas?routes` returns them all.
+
+## Memory Card
+
+**Games → Memory Card** moves your pet to another browser, computer or
+Pingit without an account. **Save to a file** downloads a small card with the
+pet, its claimed events, your Skyrunner best and your postcards. Sign in on
+the other browser and choose **Load a file**.
+
+Both saves are shown before anything is replaced. The higher Skyrunner best
+is kept, and claimed events travel with the pet so snacks are not granted
+twice. **Previous save** switches back to the pet you replaced. Loading
+again overwrites that previous save, so keep card files you care about.
+
+Nickname profiles also gain the card's postcards. GitHub profiles keep theirs
+on the server, so a card cannot add any. Cards never change evolution XP.
+They contain your username and are plain text that anyone can edit, so treat
+a best score from a card as a friendly claim.
+
+Files are never uploaded. `card.js` defines and checks the format.
+Choosing a file needs a keyboard, mouse or touch, not only a controller.
 
 ## Controllers
 

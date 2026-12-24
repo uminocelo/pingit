@@ -276,6 +276,27 @@ try {
     await frame.locator("#message").filter({ hasText: "unlocked" }).waitFor();
     assert.equal(await focused(), "feed");
     await goHome();
+
+    for (let i = 0; i < 3; i++) await press(DOWN);
+    assert.equal(await item(), "Memory Card");
+    await press(A);
+    const inHub = () => page.evaluate(() => document.activeElement.id);
+    await page.waitForFunction(
+      () => document.activeElement.id === "memory-save",
+    );
+    await press(RIGHT);
+    assert.equal(await inHub(), "memory-load");
+    // Playwright's own calls count as clicks. A controller press does not.
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, "userActivation", {
+        value: { isActive: false },
+      }),
+    );
+    await press(A);
+    await page.getByText("Choosing a file needs a keyboard").waitFor();
+    await press(B);
+    assert.equal(await page.evaluate(() => memory.open), false);
+    assert.equal(await item(), "Memory Card");
     await page.context().close();
   }
   if (journey === "controller") {
@@ -600,6 +621,91 @@ try {
     );
     assert.match(await mobile.locator("#badge-status").innerText(), /Preview/);
     await mobile.context().close();
+    // Carry a pet to another browser with a card file, then switch back.
+    const putSave = (page, key, xp, ids, best) =>
+      page.evaluate(
+        async ([key, xp, ids, best]) => {
+          localStorage["pingoBest:" + key] = best;
+          await withPets("readwrite", async (pets, events) => {
+            pets.put({ ...hatch(Date.now()), xp }, key);
+            for (const id of ids) events.put(true, [key, id]);
+          });
+        },
+        [key, xp, ids, best],
+      );
+    const getSave = (page) =>
+      page.evaluate(async () => {
+        const { pet, events, best } = await withPets("readonly", readCard);
+        return [pet?.xp ?? null, events, best];
+      });
+    seed(6, null);
+    const first = await open(6);
+    await first.waitForFunction(() => routes.length && snapshot);
+    await first.evaluate(() => openMemory());
+    await first.locator("#memory article").waitFor();
+    assert.equal(await first.locator("#memory-save").isDisabled(), true);
+    await first.keyboard.press("Escape");
+    await putSave(first, "github:6", 42, ["888", "999"], 120);
+    for (let i = 0; i < 3; i++) await first.keyboard.press("ArrowDown");
+    await first.keyboard.press("Enter");
+    const saving = first.waitForEvent("download");
+    await first.locator("#memory-save").click();
+    const file = await (await saving).path();
+    assert.match((await saving).suggestedFilename(), /^pingit-tester6-.*json$/);
+
+    const second = await open(3, "", {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    await second.waitForFunction(() => routes.length && snapshot);
+    await putSave(second, nick, 5, ["7"], 300);
+    await second.evaluate(() => openMemory());
+    await second.locator("#memory article").waitFor();
+    assert.equal(await second.locator("#memory-restore").isVisible(), false);
+    const status = second.locator("#memory-status");
+    await second.locator("#memory-file").setInputFiles({
+      name: "other.json",
+      mimeType: "application/json",
+      buffer: Buffer.from("{}"),
+    });
+    await status.filter({ hasText: "not a Pingit memory card" }).waitFor();
+    await second.locator("#memory-file").setInputFiles(file);
+    await second.getByText("Card from @tester6").waitFor();
+    assert.equal(await second.locator("#memory article").count(), 2);
+    await second.locator("#memory-keep").tap();
+    assert.deepEqual(await getSave(second), [5, ["7"], 300]);
+    await second.locator("#memory-file").setInputFiles(file);
+    await second.locator("#memory-use").tap();
+    await status.filter({ hasText: "Card loaded" }).waitFor();
+    // Claimed events travel with the pet. The higher score stays.
+    assert.deepEqual(await getSave(second), [42, ["888", "999"], 300]);
+    await second.locator("#memory-restore").tap();
+    await second.locator("#memory-use").tap();
+    await status.filter({ hasText: "restored" }).waitFor();
+    assert.deepEqual(await getSave(second), [5, ["7"], 300]);
+    await second.locator("#memory-restore").tap();
+    await second.locator("#memory-use").tap();
+    await status.filter({ hasText: "restored" }).waitFor();
+    // Without room to keep the current save, nothing is replaced.
+    await second.locator("#memory-file").setInputFiles(file);
+    await putSave(second, nick, 6, [], 300);
+    await second.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw Error("full");
+      };
+    });
+    await second.locator("#memory-use").tap();
+    await status.filter({ hasText: "Load failed" }).waitFor();
+    assert.equal((await getSave(second))[0], 6);
+    await second.goto(origin + "/#tamagotchi");
+    await second.reload();
+    await second
+      .frameLocator("iframe")
+      .locator("#level")
+      .filter({ hasText: "LV 2" })
+      .waitFor();
+    await second.context().close();
+    await first.context().close();
     // Delete one account with its local saves. Others stay intact.
     seed(5, 600);
     db.exec("UPDATE stage_history SET revealed_at=earned_at");
@@ -609,6 +715,7 @@ try {
       localStorage["pingoBest:github:5"] = 7;
       localStorage["pingoBest:github:6"] = 8;
       localStorage["pingit:iron-peaks:github:5"] = 1;
+      localStorage["pingit:previous-save:github:5"] = 1;
       const db = await new Promise((resolve) => {
         const req = indexedDB.open("pingo-tamagotchi", 1);
         req.onupgradeneeded = () => {
@@ -648,6 +755,7 @@ try {
           await keys("events"),
           localStorage["pingoBest:github:5"] ??
             localStorage["pingit:iron-peaks:github:5"] ??
+            localStorage["pingit:previous-save:github:5"] ??
             null,
           localStorage["pingoBest:github:6"],
         ];

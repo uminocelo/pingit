@@ -9,6 +9,8 @@
 !world.js
 !badges.js
 !postcards.js
+!card.js
+!memory.js
 !sharing.mjs
 !publish.js
 !hub.js
