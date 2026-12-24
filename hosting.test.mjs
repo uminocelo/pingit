@@ -22,6 +22,7 @@ import {
   spendSpark,
   chooseSkills,
   chooseOutfit,
+  recordFeat,
 } from "./storage.mjs";
 
 const day = 86400000;
@@ -87,6 +88,7 @@ function populate(db, id, login) {
   if (id.startsWith("github:")) spendSpark(db, id, "skyrunner", "receipt");
   if (id.startsWith("github:")) chooseSkills(db, id, skills.empty);
   if (id.startsWith("github:")) chooseOutfit(db, id, { chest: "" });
+  if (id.startsWith("github:")) recordFeat(db, id, "climb", 60);
   if (id.startsWith("github:"))
     db.prepare("INSERT INTO sharing VALUES(?,?,1,1)").run(
       id,

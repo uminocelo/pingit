@@ -123,6 +123,10 @@ async function insertCard(card, { exact = false, expected = null } = {}) {
     bestKey(),
     exact ? card.best : Math.max(best, card.best),
   );
+  skipPlay(
+    Number(localStorage.getItem(bestKey())) || 0,
+    card.pet?.xp ?? (exact ? 0 : undefined),
+  );
   // Verified postcards belong to the server and cannot come from a file.
   // Its evolution does too, so only a nickname takes on the card's form.
   if (!account.verified) {

@@ -43,6 +43,7 @@ function canReveal() {
     !world.open &&
     !medalCase.open &&
     !wardrobe.open &&
+    !prize.open &&
     !publication.open &&
     !removal.open &&
     !badges.open &&
@@ -107,8 +108,9 @@ function checkReveal() {
 let changeShown = false;
 async function checkChange() {
   const origin = snapshot?.origin;
-  if (changeShown || !origin || origin.met || inCapsule() || !canReveal())
-    return;
+  if (!origin || inCapsule()) return;
+  if (changeShown || origin.met) return checkPrize();
+  if (!canReveal()) return;
   changeShown = true;
   const rank = currentRank();
   const seen = await present(rank, rank, {

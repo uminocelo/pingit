@@ -142,6 +142,7 @@ tree choices, and version 17 the class, the role and the skills for a match.
 Version 18 turns every pinmon into a robot. It adds the element medal that a player
 wears and whether they have seen the change, and removes the old body choices.
 Version 19 adds the armor pieces that a player owns and the outfit they chose.
+Version 20 adds the goals reached in the games and marks pieces not seen yet.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new ranks once and complete the queued job atomically.
@@ -214,7 +215,10 @@ Run `node --test skills.test.mjs`.
   and answers 400 for any other. `POST /api/pinmon/met` records that the player has
   seen their robot. `POST /api/pinmon/outfit?head=web&chest=` replaces the outfit:
   an empty name leaves a place empty, and places left out follow the languages. It
-  answers 400 for a piece that the player does not own. All three need a same-origin verified session and its profile in
+  answers 400 for a piece that the player does not own.
+- `POST /api/pinmon/feat?kind=climb&n=120` records what a game reached. Kinds are
+  `climb`, `care` and `trip-` with a region. `POST /api/pinmon/seen?pieces=head-web`
+  records that the player saw new pieces. All five need a same-origin verified session and its profile in
   `X-Pingit-Profile`.
 - `POST /api/pinmon/refresh` has no request body. The request origin must match
   APP_URL. A 202 response means a refresh is queued, running or waiting to retry.
@@ -234,7 +238,8 @@ with its dates) and `unlocks` (reward and unlockedAt). `origin` holds the GitHub
 the date the account was created, the learned elements, the `element` that the player
 wears, and `met`, which is false until a player from before has seen their robot.
 `armor` names the language family on the head, arms and legs. `pieces` lists the
-pieces owned, like `head-web`, and `outfit` the places that the player dressed. `origin` is private to
+pieces owned, like `head-web`, `outfit` the places that the player dressed, `counts` how far
+they are in each goal and `fresh` the new pieces they have not seen. `origin` is private to
 the session and never appears on a public profile. A nickname can only refresh
 its own preview. It always has null earned progress and an empty unlock list.
 
@@ -276,6 +281,14 @@ in `pinmon-core/pieces.js`. A player owns the pieces of each language family wit
 of their code, and the shoulders of each element they learned. They keep them when
 their languages change. A dressed place stays as chosen, and the others follow the
 languages. Piece ids are saved, so never rename one.
+
+`goals.js` lists the goals that give the other 42 language pieces: seven heights in
+Skyrunner, seven numbers of care days in Tamagotchi, six trips with Maxi and four
+postcards. A care day needs some care and every need at 50% or more, once per UTC
+day, and missed days do not matter. `rewards.js` compares the saves when the player
+comes home, so the games know nothing about goals. Browsers report all but the
+postcards, so these goals may only give looks. Loading a Memory Card or an online save
+gives nothing. Rewards need a GitHub account.
 
 ## Personalized artwork
 

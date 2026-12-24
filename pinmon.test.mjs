@@ -160,6 +160,8 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
     "/element?element=water",
     "/met",
     "/outfit?head=functional",
+    "/feat?kind=climb&n=60",
+    "/seen?pieces=head-web",
   ]) {
     assert.equal(await send("", path), 401);
     assert.equal(await send("alice", path), 403);
@@ -185,6 +187,18 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
     assert.equal(await send("77", "/outfit?" + bad), 400);
   assert.deepEqual((await read("77")).outfit, { head: kind, chest: "" });
   assert.equal((await read("alice")).outfit, null);
+  assert.equal(await send("77", "/feat?kind=climb&n=60"), 204);
+  for (const bad of ["kind=climb", "kind=climb&n=x", "kind=tail", ""])
+    assert.equal(
+      await send("77", "/feat?" + bad),
+      bad === "kind=climb" ? 204 : 400,
+    );
+  const { counts, fresh } = await read("77");
+  assert.equal(counts.climb, 60);
+  assert(fresh.includes("head-web"));
+  assert.equal(await send("77", "/seen?pieces=" + fresh), 204);
+  assert.deepEqual((await read("77")).fresh, []);
+  assert.deepEqual((await read("alice")).fresh, []);
   assert.equal(await send("77", "/outfit"), 204);
   assert.deepEqual((await read("77")).outfit, {});
 });

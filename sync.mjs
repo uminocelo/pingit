@@ -4,6 +4,8 @@ import { languageTraits } from "./evolution/progression.mjs";
 import {
   languageCache,
   migrate,
+  readCounts,
+  readFreshPieces,
   readOrigin,
   readOutfit,
   readPieces,
@@ -85,6 +87,9 @@ export function createSync(db, client, now = Date.now) {
         ? readPieces(db, profile)
         : pinmonPieces.starter(pinmonArmor.strongest(languages)),
       outfit: verified ? readOutfit(db, profile) : null,
+      // Pieces from goals that the player has not seen, and every count.
+      fresh: verified ? readFreshPieces(db, profile) : [],
+      counts: verified ? readCounts(db, profile) : null,
       sparks: verified ? readSparks(db, profile, now()) : null,
       skills: verified ? readSkills(db, profile, now()) : null,
       // The classes that this activity offers. Nicknames choose in their browser.

@@ -14,6 +14,9 @@ import {
   spendSpark,
   chooseSkills,
   chooseOutfit,
+  awardGoals,
+  recordFeat,
+  seePieces,
 } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
 import { createAtlas, routes as routeList } from "./evolution/atlas.mjs";
@@ -88,7 +91,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js skills.js look.js reveal.js medals.js wardrobe.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js talents.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js skills.js goals.js look.js reveal.js medals.js wardrobe.js rewards.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js talents.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pinmon-core/", coreFiles.join(" "));
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
@@ -346,6 +349,8 @@ export function createPingitServer() {
           "/api/pinmon/element",
           "/api/pinmon/met",
           "/api/pinmon/outfit",
+          "/api/pinmon/feat",
+          "/api/pinmon/seen",
         ].includes(path)
       ) {
         if (!valid || !session.user) return send(401);
@@ -372,6 +377,23 @@ export function createPingitServer() {
               ? 204
               : 400,
           );
+        // What a game reached. The browser reports it, so it only gives looks.
+        if (path === "/api/pinmon/feat")
+          return send(
+            recordFeat(
+              db,
+              session.profile,
+              url.searchParams.get("kind"),
+              Number(url.searchParams.get("n") ?? 1),
+            )
+              ? 204
+              : 400,
+          );
+        if (path === "/api/pinmon/seen") {
+          const pieces = url.searchParams.get("pieces") ?? "";
+          seePieces(db, session.profile, pieces.split(","));
+          return send(204);
+        }
         meetRobot(db, session.profile);
         return send(204);
       }
@@ -445,6 +467,7 @@ export function createPingitServer() {
             "INSERT INTO unlocks(profile,reward,unlocked_at) VALUES(?,?,?) ON CONFLICT(profile,reward) DO NOTHING",
           )
           .run(session.profile, id, Date.now());
+        if (result.changes) awardGoals(db, session.profile);
         return send(result.changes ? 201 : 204);
       }
       if (path === "/api/atlas") {

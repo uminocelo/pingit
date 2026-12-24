@@ -73,5 +73,7 @@ jobs:
           if [[ -f medals.js ]]; then node games.browser.mjs robots || robots=$?; fi
           sparks=0
           if [[ -f energy.js ]]; then node games.browser.mjs sparks || sparks=$?; fi
+          rewards=0
+          if [[ -f rewards.js ]]; then node games.browser.mjs rewards || rewards=$?; fi
           wait "$main"
-          exit "$((controller || online || robots || sparks))"
+          exit "$((controller || online || robots || sparks || rewards))"

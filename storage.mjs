@@ -8,6 +8,7 @@ import {
 } from "./pinmon-core/index.mjs";
 import sparks from "./sparks.js";
 import skills from "./skills.js";
+import goals from "./goals.js";
 
 function transaction(db, write) {
   db.exec("BEGIN IMMEDIATE");
@@ -125,7 +126,7 @@ function learnElements(db, profile, { languages, created }, now) {
 // Players keep every piece they got, even when their languages change.
 function givePieces(db, profile, languages, elements, now) {
   const give = db.prepare(
-    "INSERT INTO pieces VALUES(?,?,?) ON CONFLICT(profile,piece) DO NOTHING",
+    "INSERT INTO pieces(profile,piece,got_at) VALUES(?,?,?) ON CONFLICT(profile,piece) DO NOTHING",
   );
   for (const id of pinmonPieces.starter(
     pinmonArmor.strongest(languages),
@@ -143,6 +144,68 @@ export const readOutfit = (db, profile) =>
     db.prepare("SELECT worn FROM outfits WHERE profile=?").get(profile)?.worn ??
       "{}",
   );
+// How far a player is in every goal of the games.
+export function readCounts(db, profile) {
+  const counts = {};
+  for (const { kind, n } of db
+    .prepare("SELECT kind,n FROM feats WHERE profile=?")
+    .all(profile))
+    counts[kind] = n;
+  for (const { reward } of db
+    .prepare("SELECT reward FROM unlocks WHERE profile=?")
+    .all(profile))
+    if (routes.some(([id]) => id === reward)) counts["postcard-" + reward] = 1;
+  return counts;
+}
+// Gives the pieces of every goal reached. Pieces that are new wait until the
+// player has seen them.
+export function awardGoals(db, profile, now = Date.now()) {
+  const counts = readCounts(db, profile);
+  const give = db.prepare(
+    "INSERT INTO pieces VALUES(?,?,?,1) ON CONFLICT(profile,piece) DO NOTHING",
+  );
+  for (const goal of goals.list)
+    if (goals.done(goal, counts))
+      for (const piece of goal.pieces) give.run(profile, piece, now);
+}
+// Keeps what a browser reports: the highest climb, one day of care per day, or
+// a trip with Maxi. Returns false when it makes no sense.
+export function recordFeat(db, profile, kind, n = 1, now = Date.now()) {
+  if (
+    !goals.reported.has(kind) ||
+    !(Number.isSafeInteger(n) && n >= 1 && n <= 1e6) ||
+    (kind !== "climb" && n !== 1)
+  )
+    return false;
+  transaction(db, () => {
+    const old = db
+      .prepare("SELECT n,at FROM feats WHERE profile=? AND kind=?")
+      .get(profile, kind);
+    const again =
+      kind === "climb"
+        ? old?.n >= n
+        : old && (kind !== "care" || sparks.day(old.at) >= sparks.day(now));
+    if (again) return;
+    db.prepare("INSERT OR REPLACE INTO feats VALUES(?,?,?,?)").run(
+      ...[profile, kind, kind === "care" ? (old?.n ?? 0) + 1 : n, now],
+    );
+    awardGoals(db, profile, now);
+  });
+  return true;
+}
+export const readFreshPieces = (db, profile) =>
+  db
+    .prepare(
+      "SELECT piece FROM pieces WHERE profile=? AND fresh=1 ORDER BY rowid",
+    )
+    .all(profile)
+    .map(({ piece }) => piece);
+export const seePieces = (db, profile, pieces) =>
+  db
+    .prepare(
+      "UPDATE pieces SET fresh=0 WHERE profile=? AND piece IN (SELECT value FROM json_each(?))",
+    )
+    .run(profile, JSON.stringify(pieces));
 // Replaces the whole outfit. Places that it leaves out are automatic.
 export function chooseOutfit(db, profile, outfit) {
   if (!pinmonPieces.allowed(outfit, readPieces(db, profile))) return false;
@@ -533,6 +596,25 @@ const migrations = [
       givePieces(db, profile, code, elements, synced);
     }
   },
+  // Goals in the games give pieces. Postcards and the best climb of an online
+  // save count from before.
+  (db) => {
+    db.exec(`CREATE TABLE feats(
+      profile TEXT NOT NULL REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      kind TEXT NOT NULL,
+      n INTEGER NOT NULL CHECK(n>0),
+      at INTEGER NOT NULL,
+      PRIMARY KEY(profile,kind)
+    ) STRICT;
+    ALTER TABLE pieces ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0;`);
+    db.exec(`INSERT INTO feats SELECT profile,'climb',best,saved_at FROM
+ (SELECT profile,saved_at,CAST(json_extract(card,'$.best') AS INTEGER) AS best
+ FROM saves WHERE profile LIKE 'github:%') WHERE best BETWEEN 1 AND 1000000`);
+    for (const { id } of db
+      .prepare("SELECT id FROM profiles WHERE id LIKE 'github:%'")
+      .all())
+      awardGoals(db, id);
+  },
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -647,6 +729,7 @@ function erase(db, profile) {
     "skills",
     "pieces",
     "outfits",
+    "feats",
   ])
     db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
   db.prepare("DELETE FROM profiles WHERE id=?").run(profile);
