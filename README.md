@@ -141,6 +141,7 @@ of the rank with the same body, and keep their dates. Version 16 adds the skill
 tree choices, and version 17 the class, the role and the skills for a match.
 Version 18 turns every pinmon into a robot. It adds the element medal that a player
 wears and whether they have seen the change, and removes the old body choices.
+Version 19 adds the armor pieces that a player owns and the outfit they chose.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new ranks once and complete the queued job atomically.
@@ -211,7 +212,9 @@ Run `node --test skills.test.mjs`.
 - `GET /api/pinmon` reads the active session's profile without contacting GitHub.
 - `POST /api/pinmon/element?element=water` wears the medal of a learned element,
   and answers 400 for any other. `POST /api/pinmon/met` records that the player has
-  seen their robot. Both need a same-origin verified session and its profile in
+  seen their robot. `POST /api/pinmon/outfit?head=web&chest=` replaces the outfit:
+  an empty name leaves a place empty, and places left out follow the languages. It
+  answers 400 for a piece that the player does not own. All three need a same-origin verified session and its profile in
   `X-Pingit-Profile`.
 - `POST /api/pinmon/refresh` has no request body. The request origin must match
   APP_URL. A 202 response means a refresh is queued, running or waiting to retry.
@@ -230,7 +233,8 @@ Verified profiles also receive `earned` (highest total), `history` (each rank
 with its dates) and `unlocks` (reward and unlockedAt). `origin` holds the GitHub ID,
 the date the account was created, the learned elements, the `element` that the player
 wears, and `met`, which is false until a player from before has seen their robot.
-`armor` names the language family on the head, arms and legs. `origin` is private to
+`armor` names the language family on the head, arms and legs. `pieces` lists the
+pieces owned, like `head-web`, and `outfit` the places that the player dressed. `origin` is private to
 the session and never appears on a public profile. A nickname can only refresh
 its own preview. It always has null earned progress and an empty unlock list.
 
@@ -266,6 +270,12 @@ the languages of their preview.
 `medals.js` shows the **Medals** page under pinmon. A player has one medal for the
 element, one for the class and one for the role, and can switch each. Better ranks
 give the medals better metal. A nickname's choices stay in its browser.
+
+`wardrobe.js` shows the **Armor** page. There are 47 pieces for eight places, listed
+in `pinmon-core/pieces.js`. A player owns the pieces of each language family with 5%
+of their code, and the shoulders of each element they learned. They keep them when
+their languages change. A dressed place stays as chosen, and the others follow the
+languages. Piece ids are saved, so never rename one.
 
 ## Personalized artwork
 
@@ -331,12 +341,12 @@ a higher island to reach each language in order, then answer its puzzle.
 Wrong answers allow a retry while the climb is paused. The standard climb
 and standalone game remain available.
 
-| Route | Languages |
-| --- | --- |
-| Three skies | Erlang → Elixir → Gleam |
-| Iron peaks | C → Go → Zig |
-| Message isles | Simula → Smalltalk → Ruby |
-| Lambda heights | ML → Haskell → Elm |
+| Route          | Languages                 |
+| -------------- | ------------------------- |
+| Three skies    | Erlang → Elixir → Gleam   |
+| Iron peaks     | C → Go → Zig              |
+| Message isles  | Simula → Smalltalk → Ruby |
+| Lambda heights | ML → Haskell → Elm        |
 
 Every step is a documented influence in the bundled catalog. The planet
 changes color with the decade of the next language. Concurrent and functional
@@ -405,13 +415,13 @@ outdated browser cannot overwrite a newer save.
 Press any button to connect a gamepad through the browser's Gamepad API.
 The stick or D-pad moves, A selects and B goes back. Hold a direction to repeat.
 
-| | Skyrunner | Tamagotchi |
-| --- | --- | --- |
-| Stick or D-pad | Steer, choose an answer | Move between buttons |
-| A | Start, retry, answer | Select |
-| X, Y, RB | Double jump, flight, dash | |
-| Start | Pause or resume | |
-| B | Home, unless climbing or answering | Home |
+|                | Skyrunner                          | Tamagotchi           |
+| -------------- | ---------------------------------- | -------------------- |
+| Stick or D-pad | Steer, choose an answer            | Move between buttons |
+| A              | Start, retry, answer               | Select               |
+| X, Y, RB       | Double jump, flight, dash          |                      |
+| Start          | Pause or resume                    |                      |
+| B              | Home, unless climbing or answering | Home                 |
 
 On a PlayStation controller, A is ✕, B is ○, X is □, Y is △, RB is R1 and
 Start is Options.
@@ -455,14 +465,14 @@ Open **Profile → Achievements**. Choose one earned badge to wear beside
 pinmon. Select it again to remove it. This preference stays in this browser
 under your numeric GitHub identity. Nickname profiles can preview the designs.
 
-| Badge | Evidence in a complete public sync |
-| --- | --- |
-| Home port | An owned username.github.io repository |
-| Open book | A nonempty root README.md in the matching username repository |
-| Starlight | 100 stars in total |
-| Constellation | 1,000 stars in total |
-| Polyglot | 10 distinct programming languages |
-| Long haul | 1,000 lifetime public commit contributions |
+| Badge         | Evidence in a complete public sync                            |
+| ------------- | ------------------------------------------------------------- |
+| Home port     | An owned username.github.io repository                        |
+| Open book     | A nonempty root README.md in the matching username repository |
+| Starlight     | 100 stars in total                                            |
+| Constellation | 1,000 stars in total                                          |
+| Polyglot      | 10 distinct programming languages                             |
+| Long haul     | 1,000 lifetime public commit contributions                    |
 
 Repository checks exclude forks. The Pages badge checks the repository name,
 not whether the site is deployed. The README check records only its outcome.

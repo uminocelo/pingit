@@ -12,6 +12,9 @@
   your level, rank, skills and pet stay the same.
 - A new page, pinmon → **Medals**, shows your element, class and role medals. Switch
   any of them there. The element colors your armor, and better ranks give better metal.
+- Dress your robot under pinmon → **Armor**. Eight places can hold 47 pieces. You own
+  the pieces of your languages and elements for good. Any place can stay empty or
+  follow your languages by itself. Pieces change only the look.
 - Your pinmon now grows by playing. New public commits give Sparks, up to 10 a
   day, and everyone gets 3 free ones a day. Feed them to pinmon in Tamagotchi or
   light one for a Skyrunner climb to raise its level. Levels never end.
@@ -39,7 +42,7 @@
   Pingit asks which save to keep when two browsers changed the pet.
 - Play with friends from your own computer. `scripts/host-friends.sh` shares
   Pingit through an ngrok link until you stop it.
-- The database moves to schema 18. Back it up before upgrading, since older
+- The database moves to schema 19. Back it up before upgrading, since older
   versions cannot open it.
 
 ## v0.3.0 · New routes and resumable sync

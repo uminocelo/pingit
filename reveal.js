@@ -17,6 +17,7 @@ const capsuleGenes = () =>
 const myLook = () => ({
   origin: knownOrigin(),
   armor: snapshot?.armor,
+  outfit: wornOutfit(),
   skills: skillView(),
 });
 const poseArt = (rank, pose, view) =>
@@ -41,6 +42,7 @@ function canReveal() {
     !journal.open &&
     !world.open &&
     !medalCase.open &&
+    !wardrobe.open &&
     !publication.open &&
     !removal.open &&
     !badges.open &&

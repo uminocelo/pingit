@@ -799,6 +799,102 @@ try {
       ...["", "", "", "puddle"],
     ]);
     assert.equal(await art(p), placed);
+
+    // Pressing a place, then a piece, dresses the robot.
+    await p.evaluate(() => openWardrobe());
+    const place = (id) => p.locator(`#stand [data-place="${id}"]`);
+    const piece = (id) => p.locator(`#pieces [data-piece="${id}"]`);
+    const robot = () => p.locator("#mannequin").innerHTML();
+    const outfit = () =>
+      JSON.parse(
+        db.prepare("SELECT worn FROM outfits WHERE profile='github:1'").get()
+          ?.worn ?? "null",
+      );
+    await piece("auto").waitFor();
+    assert.equal(await p.locator("#stand button").count(), 8);
+    assert.equal(await p.locator("#pieces button").count(), 8);
+    const plainRobot = await robot();
+    const [mine, locked] = await p.evaluate(() => {
+      const has = ({ id }) => ownedPieces().includes(id);
+      const heads = pinmonPieces.list.filter(({ place }) => place === "head");
+      const auto = wornKinds({}).head;
+      return [
+        heads.find((one) => has(one) && one.kind !== auto).kind,
+        heads.find((one) => !has(one)).kind,
+      ];
+    });
+    // Looking at a piece saves nothing.
+    await piece(mine).focus();
+    await p.locator("#wardrobe-status", { hasText: "Trying" }).waitFor();
+    const tried = await robot();
+    assert.notEqual(tried, plainRobot);
+    assert.equal(outfit(), null);
+    await piece(locked).click({ force: true });
+    await p.locator("#wardrobe-status", { hasText: "on GitHub" }).waitFor();
+    assert.equal(await robot(), plainRobot);
+    assert.equal(outfit(), null);
+    await p.route("**/api/pinmon/outfit*", (route) => route.abort(), {
+      times: 1,
+    });
+    await piece(mine).focus();
+    await p.keyboard.press("Enter");
+    await p.locator("#wardrobe-status", { hasText: "Try again" }).waitFor();
+    assert.equal(await art(p), placed);
+    await piece(mine).focus();
+    await p.keyboard.press("Enter");
+    await p.locator("#wardrobe-status", { hasText: "wears it now" }).waitFor();
+    assert.deepEqual(outfit(), { head: mine });
+    assert.equal(await robot(), tried);
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.piece),
+      mine,
+    );
+    if (process.env.SHOTS) {
+      await p.screenshot({ path: process.env.SHOTS + "/armor.png" });
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.screenshot({ path: process.env.SHOTS + "/armor-phone.png" });
+      await p.setViewportSize({ width: 1280, height: 720 });
+    }
+    // An empty chest, and a back piece that waits for its rank.
+    await place("chest").click();
+    await piece("").click();
+    await place("chest").filter({ hasText: "Empty" }).waitFor();
+    await place("back").click();
+    await p
+      .locator("#wardrobe-status", { hasText: "It shows from Diamond" })
+      .waitFor();
+    await place("head").click();
+    await piece("auto").click();
+    await piece("auto").and(p.locator('[aria-pressed="true"]')).waitFor();
+    assert.deepEqual(outfit(), { chest: "" });
+    // Arrows go from the places to the pieces, and Escape closes the page.
+    await place("head").focus();
+    for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowDown");
+    assert.notEqual(
+      await p.evaluate(() => document.activeElement.dataset.piece),
+      undefined,
+    );
+    await p.keyboard.press("Escape");
+    const dressedArt = await art(p);
+    await p.reload();
+    await p.waitForFunction(() => snapshot?.outfit);
+    assert.equal(await art(p), dressedArt);
+    await p.context().close();
+
+    // On a phone, the first tap shows a piece and the second wears it.
+    p = await open(1, "", {
+      ...{ hasTouch: true, isMobile: true },
+      viewport: { width: 390, height: 844 },
+    });
+    await p.waitForFunction(() => snapshot?.outfit);
+    await p.evaluate(() => openWardrobe());
+    await piece(mine).tap();
+    await p.locator("#wardrobe-status", { hasText: "Trying" }).waitFor();
+    await p.waitForTimeout(150);
+    assert.deepEqual(outfit(), { chest: "" });
+    await piece(mine).tap();
+    await p.locator("#wardrobe-status", { hasText: "wears it now" }).waitFor();
+    assert.deepEqual(outfit(), { chest: "", head: mine });
     await p.context().close();
 
     // A new player sees a capsule until the first sync, then it opens.
@@ -863,6 +959,16 @@ try {
     await p.reload();
     await p.waitForFunction(() => snapshot);
     assert.equal(await p.evaluate(() => medalSummary()), "Top");
+    await p.keyboard.press("Escape");
+    // It can dress in the first pieces, and the choice stays in the browser.
+    await p.evaluate(() => openWardrobe());
+    assert.equal(await p.locator('#pieces [aria-disabled="true"]').count(), 5);
+    await p.locator('#stand [data-place="chest"]').click();
+    await p.locator('#pieces [data-piece=""]').click();
+    await p.locator("#wardrobe-status", { hasText: "wears it now" }).waitFor();
+    await p.reload();
+    await p.waitForFunction(() => snapshot);
+    assert.deepEqual(await p.evaluate(() => wornOutfit()), { chest: "" });
   }
   // One GitHub account in two browsers.
   async function onlineJourney() {

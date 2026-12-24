@@ -11,6 +11,7 @@ import {
   saveSnapshot,
   spendSpark,
   chooseSkills,
+  chooseOutfit,
 } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
@@ -57,6 +58,7 @@ chooseSkills(source, profile, {
   class: null,
   role: "mid",
 });
+assert(chooseOutfit(source, profile, { head: "systems", chest: "" }));
 source
   .prepare("INSERT INTO sharing(profile,slug,handle,xp) VALUES(?,?,0,0)")
   .run(profile, "a".repeat(24));

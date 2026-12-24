@@ -156,7 +156,11 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   );
   const before = (await read("77")).origin;
   assert.deepEqual([before.met, before.element], [false, "fire"]);
-  for (const path of ["/element?element=water", "/met"]) {
+  for (const path of [
+    "/element?element=water",
+    "/met",
+    "/outfit?head=functional",
+  ]) {
     assert.equal(await send("", path), 401);
     assert.equal(await send("alice", path), 403);
     assert.equal(await send("77", path, "https://example.com"), 403);
@@ -172,4 +176,15 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   const after = await read("77");
   assert.deepEqual(after.origin, { ...before, element: "water", met: true });
   assert.deepEqual(after.earned, final.earned);
+  // Only owned pieces can be worn, and nobody sees another player's.
+  assert.deepEqual(after.outfit, {});
+  const [own] = after.pieces.filter((id) => id.startsWith("head-"));
+  const kind = own.slice(5);
+  assert.equal(await send("77", `/outfit?head=${kind}&chest=`), 204);
+  for (const bad of ["head=gold", "tail=web", "head=" + kind + "&__proto__=x"])
+    assert.equal(await send("77", "/outfit?" + bad), 400);
+  assert.deepEqual((await read("77")).outfit, { head: kind, chest: "" });
+  assert.equal((await read("alice")).outfit, null);
+  assert.equal(await send("77", "/outfit"), 204);
+  assert.deepEqual((await read("77")).outfit, {});
 });

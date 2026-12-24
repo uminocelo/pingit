@@ -13,6 +13,7 @@ import {
   retainNickname,
   spendSpark,
   chooseSkills,
+  chooseOutfit,
 } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
 import { createAtlas, routes as routeList } from "./evolution/atlas.mjs";
@@ -87,7 +88,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js skills.js look.js reveal.js medals.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js talents.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js skills.js look.js reveal.js medals.js wardrobe.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js talents.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pinmon-core/", coreFiles.join(" "));
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
@@ -298,9 +299,8 @@ export function createPingitServer() {
           // server's records, or from a card this server opened.
           let look = null;
           if (session.user.verified) {
-            const { earned, sparks, traits, origin, armor } = sync.pinmon(
-              session.profile,
-            );
+            const { earned, sparks, traits, origin, armor, outfit } =
+              sync.pinmon(session.profile);
             if (earned && traits)
               look = {
                 owner: session.user.login,
@@ -309,6 +309,7 @@ export function createPingitServer() {
                 traits,
                 origin,
                 armor,
+                outfit,
               };
           } else look = JSON.parse(cards.open("look", save.seal) ?? "null");
           const sealed = {
@@ -340,7 +341,13 @@ export function createPingitServer() {
             : 400,
         );
       }
-      if (["/api/pinmon/element", "/api/pinmon/met"].includes(path)) {
+      if (
+        [
+          "/api/pinmon/element",
+          "/api/pinmon/met",
+          "/api/pinmon/outfit",
+        ].includes(path)
+      ) {
         if (!valid || !session.user) return send(401);
         if (req.method !== "POST") return send(405);
         if (req.headers.origin !== origin || !session.user.verified)
@@ -350,6 +357,18 @@ export function createPingitServer() {
         if (path === "/api/pinmon/element")
           return send(
             chooseElement(db, session.profile, url.searchParams.get("element"))
+              ? 204
+              : 400,
+          );
+        // One name for each place. An empty one leaves the place empty, and the
+        // places left out are automatic.
+        if (path === "/api/pinmon/outfit")
+          return send(
+            chooseOutfit(
+              db,
+              session.profile,
+              Object.fromEntries(url.searchParams),
+            )
               ? 204
               : 400,
           );

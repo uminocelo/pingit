@@ -75,6 +75,22 @@ const pingitCard = (() => {
       throw Error("This card is damaged.");
     return { head, arms, legs };
   }
+  // The places that the player dressed. Newer kinds may be unknown here, and
+  // then the robot leaves them out.
+  function readOutfit(outfit) {
+    const worn = Object.entries(outfit);
+    if (
+      worn.length > 20 ||
+      !worn.every(
+        ([place, kind]) =>
+          /^[a-z]{1,20}$/.test(place) &&
+          typeof kind === "string" &&
+          /^[a-z]{0,20}$/.test(kind),
+      )
+    )
+      throw Error("This card is damaged.");
+    return Object.fromEntries(worn);
+  }
   // Cards made before ranks have a stage. It opens at that stage's first level.
   const stageLevels = new Map([
     ["Intern", 1],
@@ -86,6 +102,7 @@ const pingitCard = (() => {
   // The evolved form, as confirmed by the server for a GitHub account.
   function readLook(look) {
     const { owner, total, traits, origin = null, armor = null } = look;
+    const { outfit = null } = look;
     const level = look.level ?? stageLevels.get(look.stage);
     if (
       !isLogin(owner) ||
@@ -103,6 +120,7 @@ const pingitCard = (() => {
       },
       origin: origin === null ? null : readOrigin(Object(origin)),
       armor: armor === null ? null : readArmor(Object(armor)),
+      outfit: outfit === null ? null : readOutfit(Object(outfit)),
     };
   }
   function parse(text, now = Date.now()) {
