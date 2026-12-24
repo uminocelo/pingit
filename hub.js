@@ -5,8 +5,7 @@ function refresh() {
   function display(name, pet) {
     if (current !== revision) return;
     el("profile").textContent = name;
-    el("inventory").textContent =
-      pet.food + " snacks · " + pet.points + " skill pts";
+    el("inventory").textContent = pet.food + " snacks";
     updatePet(pet);
   }
   function unavailable() {
@@ -99,6 +98,7 @@ function route() {
   if (publication.open) publication.close();
   if (removal.open) removal.close();
   if (badges.open) badges.close();
+  if (skillTree.open) skillTree.close();
   if (gallery.open) gallery.close();
   if (memory.open) memory.close();
   if (hatchery.open) hatchery.close();
@@ -112,6 +112,7 @@ function route() {
     frame.contentWindow.focus();
     shareAppearance();
     showSparks();
+    shareSkills();
     if (game === "skyrunner") offerRoutes(frame);
   };
   el("game").append(frame);
@@ -289,6 +290,8 @@ async function loadSync(action = "status") {
     updateAvatar(rankBody());
     shareAppearance();
     showSparks();
+    shareSkills();
+    renderSkills();
     checkReveal();
   } catch {
     if (current !== syncRequest) return;

@@ -10,6 +10,7 @@ import {
   retainNickname,
   saveSnapshot,
   spendSpark,
+  chooseSkills,
 } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
@@ -50,6 +51,7 @@ const second = {
 };
 saveSnapshot(source, profile, second, Date.now());
 spendSpark(source, profile, "skyrunner", "restore-check-receipt");
+chooseSkills(source, profile, []);
 source
   .prepare("INSERT INTO sharing(profile,slug,handle,xp) VALUES(?,?,0,0)")
   .run(profile, "a".repeat(24));
@@ -76,6 +78,7 @@ const tables = [
   "rank_history",
   "sparks",
   "spark_spends",
+  "skills",
   "unlocks",
   "sharing",
 ];

@@ -10,6 +10,7 @@ import {
   welcomePlayer,
   retainNickname,
   spendSpark,
+  chooseSkills,
 } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
 import { createAtlas, routes as routeList } from "./evolution/atlas.mjs";
@@ -84,7 +85,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js skills.js energy.js talents.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pinmon-core/", "math.js body.js genes.js creature.js picture.js");
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
@@ -372,6 +373,23 @@ export function createPingitServer() {
         return result
           ? send(200, JSON.stringify(result), "application/json")
           : send(402);
+      }
+      if (path === "/api/skills") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin || !session.user.verified)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        const learned = url.searchParams.get("learned") ?? "";
+        const result = chooseSkills(
+          db,
+          session.profile,
+          learned ? learned.split(",") : [],
+        );
+        return result
+          ? send(200, JSON.stringify(result), "application/json")
+          : send(400);
       }
       if (path === "/api/atlas/postcard") {
         if (!valid || !session.user) return send(401);

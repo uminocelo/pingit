@@ -16,6 +16,10 @@
   come from the level, not from XP, and are never lost. If you already play, you
   start at the level that keeps your pinmon's body: Junior is now Silver, Mid-level
   is Platinum, Senior is Diamond and Specialist is Master.
+- The Tamagotchi skills moved to a skill tree under pinmon → **Skills**. Every 5
+  levels give a point, and so does a big goal in each game. Take points back for
+  free whenever you like. Skills your pet already learned stay. Care points no
+  longer buy skills.
 - Every new GitHub player gets an egg. After the first sync, it hatches into a
   pinmon with a body of its own: birds, fish, frogs, insects, snakes and more.
   The body comes from your GitHub ID and the date your
@@ -32,7 +36,7 @@
   Pingit asks which save to keep when two browsers changed the pet.
 - Play with friends from your own computer. `scripts/host-friends.sh` shares
   Pingit through an ngrok link until you stop it.
-- The database moves to schema 15. Back it up before upgrading, since older
+- The database moves to schema 16. Back it up before upgrading, since older
   versions cannot open it.
 
 ## v0.3.0 · New routes and resumable sync

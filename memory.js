@@ -162,8 +162,7 @@ function memoryTile(title, card, mine = false) {
       : []),
     ...(pet
       ? [
-          pet.food + " snacks · " + pet.points + " skill pts",
-          "Skills learned · " + pet.skills.length,
+          pet.food + " snacks",
           "Last cared for " + new Date(pet.at).toLocaleString(),
         ]
       : []),
