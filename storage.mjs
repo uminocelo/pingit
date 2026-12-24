@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
+import pinmonGenes from "./pinmon-genes.js";
 
 function transaction(db, write) {
   db.exec("BEGIN IMMEDIATE");
@@ -47,6 +48,45 @@ function awardBadges(db, profile, data, synced) {
     ["commits-1000", data.publicCommits >= 1000],
   ])
     if (earned) insert.run(profile, reward, synced);
+}
+
+// What a generated pinmon comes from. The first login and the seed are written
+// once and never change. Elements are only ever added.
+export function rememberOrigin(db, profile, now = Date.now()) {
+  if (!/^github:[1-9][0-9]*$/.test(profile)) return;
+  db.prepare(
+    "INSERT INTO origins VALUES(?,?,?,'[]') ON CONFLICT(profile) DO NOTHING",
+  ).run(profile, now, randomBytes(12).toString("base64url"));
+}
+export function readOrigin(db, profile) {
+  const row = db.prepare("SELECT * FROM origins WHERE profile=?").get(profile);
+  return row
+    ? {
+        id: Number(profile.slice(7)),
+        firstLogin: row.first_login,
+        seed: row.seed,
+        elements: JSON.parse(row.elements),
+      }
+    : null;
+}
+// The stage earned decides how many elements fit, even if XP drops later.
+function learnElements(db, profile, languages, synced) {
+  if (!profile.startsWith("github:") || !languages) return;
+  rememberOrigin(db, profile, synced);
+  const { stage } = db
+    .prepare("SELECT stage FROM pinmons WHERE profile=?")
+    .get(profile);
+  const known = readOrigin(db, profile).elements;
+  const learned = pinmonGenes.learn(
+    languages,
+    known,
+    stages.findIndex(([name]) => name === stage),
+  );
+  if (learned.length > known.length)
+    db.prepare("UPDATE origins SET elements=? WHERE profile=?").run(
+      JSON.stringify(learned),
+      profile,
+    );
 }
 
 // A nickname session lasts 30 days. Keep its data 30 more after that.
@@ -170,6 +210,23 @@ const migrations = [
       saved_at INTEGER NOT NULL,
       card TEXT NOT NULL CHECK(json_valid(card))
     ) STRICT;`),
+  // Earlier sign-ins were not recorded, so the first sync stands in for them.
+  // Elements wait for the next sync, which knows when languages were used.
+  (db) => {
+    db.exec(`CREATE TABLE origins(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      first_login INTEGER NOT NULL,
+      seed TEXT NOT NULL,
+      elements TEXT NOT NULL CHECK(json_valid(elements))
+    ) STRICT;`);
+    for (const { id, created } of db
+      .prepare(
+        `SELECT id,created_at AS created FROM profiles
+ LEFT JOIN pinmons ON pinmons.profile=id WHERE id LIKE 'github:%'`,
+      )
+      .all())
+      rememberOrigin(db, id, created ?? Date.now());
+  },
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -272,6 +329,7 @@ function erase(db, profile) {
     "sharing",
     "unlocks",
     "stage_history",
+    "origins",
     "pinmons",
     "public_snapshots",
     "evolution_cache",
@@ -376,6 +434,7 @@ export function saveSnapshot(db, profile, snapshot, synced) {
     ).run(profile, JSON.stringify({ ...snapshot, comparison }), synced);
     award(db, profile, snapshot.total, synced);
     awardBadges(db, profile, snapshot, synced);
+    learnElements(db, profile, snapshot.languages, synced);
     db.prepare(
       "UPDATE evolution_cache SET due=NULL,attempts=0,failure=NULL WHERE profile=?",
     ).run(profile);

@@ -63,6 +63,7 @@ function carryForm(data) {
   data.carried = { ...look, remaining: next ? next - look.total : 0 };
   data.genetics = look.genetics;
   data.traits = look.traits;
+  data.origin = look.origin;
 }
 async function askCards(path, body) {
   const response = await fetch("/api/card/" + path, {

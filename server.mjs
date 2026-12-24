@@ -6,6 +6,7 @@ import {
   deleteProfile,
   onlineSaves,
   purgeNicknames,
+  rememberOrigin,
   retainNickname,
 } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
@@ -180,7 +181,8 @@ export function createPingitServer() {
           db.prepare(
             "INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET login=excluded.login",
           ).run(profile, data.user.login);
-          if (!data.user.id) retainNickname(db, profile);
+          if (data.user.id) rememberOrigin(db, profile);
+          else retainNickname(db, profile);
         }
         db.prepare("INSERT INTO sessions VALUES(?,?,?,?,?)").run(
           digest(token),
@@ -289,7 +291,9 @@ export function createPingitServer() {
           // server's records, or from a card this server opened.
           let look = null;
           if (session.user.verified) {
-            const { earned, genetics, traits } = sync.pinmon(session.profile);
+            const { earned, genetics, traits, origin } = sync.pinmon(
+              session.profile,
+            );
             if (earned && genetics)
               look = {
                 owner: session.user.login,
@@ -297,6 +301,7 @@ export function createPingitServer() {
                 total: earned.total,
                 genetics,
                 traits,
+                origin,
               };
           } else look = JSON.parse(cards.open("look", save.seal) ?? "null");
           const sealed = {

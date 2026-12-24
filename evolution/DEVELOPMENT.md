@@ -142,13 +142,15 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 - **Elements** are not genes. `pinmonGenes.teaches` reads the paradigms of a language. `learn` sets the first element at first login, from the most recently used language for an Intern and from the main one for others, then adds one for each element with 10% of the player's code or 100 KB. Interns have room for 1 element, Juniors for 2, Mid-level for 3, Senior and Specialist for all 5. The rest wait for the next stage. None is ever lost. The first element chooses the gear earned at each stage, and the charms show them all. `combine` names every pair, for later mechanics. Object-oriented is fire, imperative is earth, functional is water, concurrent and event-driven is wind, and declarative and the rest are spirit. Elixir, Erlang, Gleam, Clojure and Scala teach wind and water. Without known paradigms a pinmon is neutral.
 - **Markings** appear only with the Polyglot badge (`languages-10`). The gene is already drawn, so earning the badge changes nothing else.
 
+The `origins` table keeps the first login, seed and elements of each GitHub player. The first two are written once, at sign-in, and elements are only added. `GET /api/pinmon` returns them as `origin`, and a Memory Card carries them inside its sealed `look`, so a friend's Pingit can draw the same pinmon. Genes are never saved, so the recipe can still change until players see it. Deleting the account deletes the origin, and signing in again starts a new one.
+
 `rules` in `pinmon-genes.js` lists which genes must agree, two or three at a time, and `possible` checks that some body has them all. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
 
 1. [x] 14.1 Draw genes from a seed and build every body, with walking for each kind.
 2. [ ] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.
 3. [ ] 14.3 Players who already have a pinmon keep it and may hatch a new one, once. Decide how menus, games and Memory Cards show new bodies.
-4. [ ] 14.4 Save the seed and first login with the profile, and switch players to recipe 2.
-5. [ ] 14.5 Elements that grow. The rule and the look are ready in the generator. Still to do: save the list with the profile, date each language by the last push of its repositories, and design mechanics that give different skills, not stronger ones.
+4. [ ] 14.4 Save the seed and first login with the profile (done), and switch players to recipe 2.
+5. [ ] 14.5 Elements that grow. The rule and the look are ready in the generator. The list is saved at each sync, and each language is dated by the last push of its repositories. Still to do: design mechanics that give different skills, not stronger ones.
 
 ## Ideas for more games
 

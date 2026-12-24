@@ -159,6 +159,30 @@ test("complete syncs cross each boundary exactly once and retain Specialist afte
   assert.equal((await sync(21000)).earned.total, 21075);
 });
 
+test("a complete sync teaches elements from the languages it collected", async (t) => {
+  const f = setup(t);
+  f.client.collectRepositories = async () => ({
+    repositories: 1,
+    stars: 1,
+    languageBytes: { Java: 900, Haskell: 90 },
+    languages: [
+      { name: "Java", bytes: 900, paradigms: ["object-oriented"], usedAt: 1 },
+      { name: "Haskell", bytes: 90, paradigms: ["functional"], usedAt: 2 },
+    ],
+  });
+  const s = f.start();
+  assert.deepEqual(s.pinmon(key).origin.elements, []);
+  assert.equal(s.pinmon("nickname:cat").origin, null);
+  s.schedule(key);
+  await s.tick();
+  const { origin, languages } = s.pinmon(key);
+  assert.equal(origin.id, 42);
+  assert.equal(origin.polyglot, false);
+  assert.deepEqual(origin.elements, ["water"]);
+  assert.equal("usedAt" in languages[0], false);
+  // A restart reads the same origin.
+  assert.deepEqual(f.start().pinmon(key).origin, origin);
+});
 test("worker metrics report outcomes and duration without identity or provider data", async (t) => {
   const f = setup(t);
   const s = f.start();

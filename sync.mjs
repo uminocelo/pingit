@@ -1,6 +1,11 @@
 import { deriveGenetics } from "./evolution/genetics.mjs";
 import { stages, languageTraits } from "./evolution/progression.mjs";
-import { languageCache, migrate, saveSnapshot } from "./storage.mjs";
+import {
+  languageCache,
+  migrate,
+  readOrigin,
+  saveSnapshot,
+} from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 
 const nicknameQueue = 50;
@@ -83,9 +88,16 @@ export function createSync(db, client, now = Date.now) {
             traits,
           )
         : null;
+    const unlocks = verified ? rewards.all(profile) : [];
+    const origin = verified ? readOrigin(db, profile) : null;
     return {
       ...status(profile, row, data),
       verified,
+      // What a generated pinmon is drawn from.
+      origin: origin && {
+        ...origin,
+        polyglot: unlocks.some(({ reward }) => reward === "languages-10"),
+      },
       thresholds: stages.map(([, minimum]) => minimum),
       earned,
       comparison: verified ? (data?.comparison ?? null) : null,
@@ -99,7 +111,7 @@ export function createSync(db, client, now = Date.now) {
       history: stored ? history.all(profile) : [],
       readmeChecked:
         data?.hasProfile !== true || typeof data?.hasReadme === "boolean",
-      unlocks: verified ? rewards.all(profile) : [],
+      unlocks,
     };
   }
   function status(
@@ -174,7 +186,10 @@ export function createSync(db, client, now = Date.now) {
       const history = await client.collectCommits(login, now(), expected);
       const repos = await client.collectRepositories(login, expected, cache);
       const input = { ...history, ...repos };
-      const { xp, total, stage, remaining, languages } = evaluate(input);
+      const result = evaluate(input);
+      const { xp, total, stage, remaining } = result;
+      // The collected list also knows when each language was last used.
+      const languages = repos.languages ?? result.languages;
       const snapshot = { ...input, xp, total, stage, remaining, languages };
       saveSnapshot(db, profile, snapshot, now());
     } catch (error) {

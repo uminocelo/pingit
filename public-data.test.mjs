@@ -136,6 +136,34 @@ test("two pages count distinct public originals, special repos and byte shares",
   assert.equal(result.xp.languages, 4);
   assert.equal(result.total, 284);
 });
+test("each language keeps the latest push of the repositories that use it", async () => {
+  const pushed = (day) => ({ pushed_at: `2026-0${day}-01T00:00:00Z` });
+  const repos = [
+    repository(1, "old", 0, pushed(1)),
+    repository(2, "new", 0, pushed(5)),
+    repository(3, "mid", 0, pushed(3)),
+    repository(4, "undated", 0, { pushed_at: null }),
+  ];
+  const usage = {
+    old: { Go: 900 },
+    new: { Elixir: 5 },
+    mid: { Go: 5 },
+    undated: { Ruby: 5 },
+  };
+  const client = publicDataClient("fixture", async (url) => {
+    const name = url.pathname.match(/([^/]+)\/languages$/)?.[1];
+    return Response.json(name ? usage[name] : repos);
+  });
+  const { languages } = await client.collectRepositories("alice");
+  assert.deepEqual(
+    Object.fromEntries(languages.map((l) => [l.name, l.usedAt])),
+    {
+      Go: Date.UTC(2026, 2, 1),
+      Elixir: Date.UTC(2026, 4, 1),
+      Ruby: undefined,
+    },
+  );
+});
 test("no false special bonuses, programming languages absent from the atlas still earn XP", async () => {
   const client = publicDataClient("fixture", async (url) =>
     Response.json(

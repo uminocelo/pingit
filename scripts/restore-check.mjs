@@ -61,6 +61,7 @@ source
   .run(new Uint8Array(32).fill(7));
 onlineSaves(source).put(profile, "", { best: 5 });
 const tables = [
+  "origins",
   "saves",
   "server_keys",
   "repository_languages",

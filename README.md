@@ -115,7 +115,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 10 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 11 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -129,6 +129,9 @@ Version 7 records when each nickname preview expires, 60 days after its last
 sign-in. Existing previews start a full period at the upgrade.
 Version 8 adds language bytes per public repository, described below.
 Version 9 adds this server's Memory Card key. Version 10 adds online saves.
+Version 11 adds origins: the first login, a random seed and the learned
+elements of each verified player, for the generated pinmons still in
+development. Players from before get the time of their first sync.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new stages once and complete the queued job atomically.
@@ -154,8 +157,10 @@ traits are null and languages is empty.
 
 Verified profiles also receive `earned` (highest total, stage, nextStage and
 remaining XP) and `unlocks` (reward and unlockedAt). At Specialist, nextStage
-is null and remaining is zero. A nickname can only refresh its own preview.
-It always has null earned progress and an empty unlock list.
+is null and remaining is zero. `origin` holds the GitHub ID, first login, seed
+and elements that the generated pinmon will be drawn from. It is private to
+the session and never appears on a public profile. A nickname can only refresh
+its own preview. It always has null earned progress and an empty unlock list.
 
 ## Evolution reveals
 
@@ -279,7 +284,8 @@ is kept, and claimed events travel with the pet so snacks are not granted
 twice. **Previous save** switches back to the pet you replaced. Loading
 again overwrites that previous save, so keep card files you care about.
 
-A card made by a GitHub account also carries pinmon's evolved form. A nickname
+A card made by a GitHub account also carries pinmon's evolved form, with the
+GitHub ID, first login time and seed it comes from. A nickname
 shows that form and whose card it came from, but it keeps evolving only on
 the GitHub account. Nicknames gain the card's postcards too. GitHub profiles
 keep their own evolution and postcards, whatever the card says.

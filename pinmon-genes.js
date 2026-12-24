@@ -459,3 +459,4 @@ const pinmonGenes = (() => {
     elements: ["neutral", ...Object.keys(elements)],
   };
 })();
+if (typeof module !== "undefined") module.exports = pinmonGenes;

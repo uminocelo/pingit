@@ -5,7 +5,13 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrate, saveSnapshot, onlineSaves } from "./storage.mjs";
+import {
+  migrate,
+  onlineSaves,
+  readOrigin,
+  rememberOrigin,
+  saveSnapshot,
+} from "./storage.mjs";
 
 const id = "github:7",
   nick = "nickname:sample";
@@ -160,8 +166,8 @@ test("profile rewards retain their original timestamp across the v3 upgrade", ()
       INSERT INTO public_snapshots VALUES('github:7','{"stars":100,"hasProfile":true}',1200);
       CREATE TABLE profiles(id TEXT PRIMARY KEY);
       INSERT INTO profiles VALUES('github:7');
-      CREATE TABLE pinmons(profile TEXT PRIMARY KEY REFERENCES profiles(id));
-      INSERT INTO pinmons VALUES('github:7');
+      CREATE TABLE pinmons(profile TEXT PRIMARY KEY REFERENCES profiles(id),created_at INTEGER);
+      INSERT INTO pinmons VALUES('github:7',1200);
       CREATE TABLE unlocks(profile TEXT REFERENCES pinmons(profile),reward TEXT,unlocked_at INTEGER,PRIMARY KEY(profile,reward));
       INSERT INTO unlocks VALUES('github:7','medal',1234);
     `);
@@ -245,4 +251,67 @@ test("verified cosmetics cross exact thresholds once and survive lower snapshots
   } finally {
     db.close();
   }
+});
+
+test("the first login and seed are written once", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  db.exec("INSERT INTO profiles VALUES('github:1','a'),('github:2','b')");
+  rememberOrigin(db, "github:1", 1000);
+  const first = readOrigin(db, "github:1");
+  assert.equal(first.id, 1);
+  assert.equal(first.firstLogin, 1000);
+  assert.match(first.seed, /^[\w-]{16}$/);
+  assert.deepEqual(first.elements, []);
+  rememberOrigin(db, "github:1", 2000);
+  assert.deepEqual(readOrigin(db, "github:1"), first);
+  rememberOrigin(db, "github:2", 1000);
+  assert.notEqual(readOrigin(db, "github:2").seed, first.seed);
+  // Nicknames have no pinmon of their own.
+  rememberOrigin(db, nick, 1000);
+  assert.equal(readOrigin(db, nick), null);
+});
+
+test("the upgrade gives existing players an origin from their first sync", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  legacy(db);
+  db.exec("INSERT INTO profiles VALUES('github:8','unsynced')");
+  const before = Date.now();
+  migrate(db);
+  assert.equal(readOrigin(db, id).firstLogin, 100);
+  assert(readOrigin(db, "github:8").firstLogin >= before);
+  assert.equal(readOrigin(db, nick), null);
+  const saved = readOrigin(db, id);
+  migrate(db);
+  assert.deepEqual(readOrigin(db, id), saved);
+});
+
+test("elements are learned at each sync, fit the earned stage and stay", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  db.exec("INSERT INTO profiles VALUES('github:1','a')");
+  const java = { name: "Java", bytes: 900000, paradigms: ["object-oriented"] },
+    haskell = { name: "Haskell", bytes: 200000, paradigms: ["functional"] },
+    c = { name: "C", bytes: 300000, paradigms: ["imperative"] };
+  const elements = (total, languages) => {
+    saveSnapshot(db, "github:1", { total, languages }, 500);
+    return readOrigin(db, "github:1").elements;
+  };
+  // Without code there is nothing to learn from yet.
+  assert.deepEqual(elements(0, []), []);
+  assert.equal(readOrigin(db, "github:1").firstLogin, 500);
+  // An Intern takes the element of the most recent language.
+  const all = [
+    { ...java, usedAt: 1 },
+    { ...haskell, usedAt: 9 },
+    { ...c, usedAt: 5 },
+  ];
+  assert.deepEqual(elements(0, all), ["water"]);
+  assert.deepEqual(elements(20000, all), ["water", "fire", "earth"]);
+  // Losing XP and languages takes nothing away.
+  assert.deepEqual(elements(0, []), ["water", "fire", "earth"]);
+  assert.deepEqual(elements(0, [java]), ["water", "fire", "earth"]);
 });

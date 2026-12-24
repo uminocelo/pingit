@@ -56,9 +56,22 @@ const pingitCard = (() => {
         return [name, share];
       }),
     );
+  // What a generated pinmon is drawn from. Cards made before it have none.
+  function readOrigin(origin) {
+    const { id, firstLogin, seed, elements, polyglot } = origin;
+    if (
+      !(Number.isSafeInteger(id) && id > 0) ||
+      !(Number.isSafeInteger(firstLogin) && isTime(firstLogin)) ||
+      !(typeof seed === "string" && /^[\w-]{1,40}$/.test(seed)) ||
+      !listOf(elements, oneOf("earth", "fire", "water", "wind", "spirit"), 5) ||
+      typeof polyglot !== "boolean"
+    )
+      throw Error("This card is damaged.");
+    return { id, firstLogin, seed, elements: [...elements], polyglot };
+  }
   // The evolved form, as confirmed by the server for a GitHub account.
   function readLook(look) {
-    const { owner, stage, total, genetics, traits } = look;
+    const { owner, stage, total, genetics, traits, origin = null } = look;
     const { eyes, ears, silhouette, markings, pattern } = Object(
       genetics?.base,
     );
@@ -90,6 +103,7 @@ const pingitCard = (() => {
         types: readShares(Object(traits?.types)),
         paradigms: readShares(Object(traits?.paradigms)),
       },
+      origin: origin === null ? null : readOrigin(Object(origin)),
     };
   }
   function parse(text, now = Date.now()) {

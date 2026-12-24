@@ -6,6 +6,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { saveSnapshot } from "./storage.mjs";
+import { evaluate } from "./public-data.mjs";
 
 test("GitHub ownership survives rename and restart, isolated from nickname sessions", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "pingit-test-"));
@@ -79,7 +82,13 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     );
     return cookie(success);
   }
+  const before = Date.now();
   const verified = await oauth();
+  const originOf = async (sid) =>
+    (await (await get("/api/pinmon", sid)).json()).origin;
+  const born = await originOf(verified);
+  assert.equal(born.id, 123);
+  assert(born.firstLogin >= before && born.firstLogin <= Date.now());
   assert.equal((await get("/api/evolution")).status, 401);
   assert.equal((await get("/api/evolution/refresh", verified)).status, 405);
   assert.equal((await get("/api/evolution/refresh", verified, "")).status, 200);
@@ -218,6 +227,28 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   assert.equal(opened.owner, "testuser");
   assert.equal(opened.best, 5);
   assert.equal(opened.look, null);
+  // A player's own card carries where the pinmon comes from. Someone else can
+  // show it, and pass it on, but nobody can edit it.
+  const db = new DatabaseSync(process.env.DB_PATH);
+  const data = {
+    repositories: 1,
+    stars: 0,
+    publicCommits: 5,
+    languageBytes: { Haskell: 5 },
+  };
+  db.exec("INSERT INTO evolution_cache(profile) VALUES('github:123')");
+  saveSnapshot(db, "github:123", { ...data, ...evaluate(data) }, Date.now());
+  db.close();
+  const mine = await cards("seal", forged, verified, "github:123");
+  const lent = await (await cards("open", await mine.text())).json();
+  assert.deepEqual(lent.look.origin, { ...born, elements: ["water"] });
+  const passed = await cards("seal", JSON.stringify(lent));
+  const again = await (await cards("open", await passed.text())).json();
+  assert.deepEqual(again.look, lent.look);
+  lent.look.origin.seed = "chosen";
+  const edited = await cards("seal", JSON.stringify(lent));
+  const kept = await (await cards("open", await edited.text())).json();
+  assert.equal(kept.look.origin.seed, born.seed);
   assert.equal((await cards("open", forged)).status, 422);
   assert.equal((await cards("open", sealed + "AAAA")).status, 422);
   assert.equal((await cards("seal", "{}")).status, 400);
@@ -285,6 +316,8 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   login = "NewHandle";
   const renamed = await oauth();
   assert.equal((await session(renamed)).saveKey, "github:123");
+  // Signing in again, renaming and restarting keep the first login and seed.
+  assert.deepEqual(await originOf(renamed), { ...born, elements: ["water"] });
   assert.equal((await session(verified)).login, login);
   await get("/auth/logout", verified, "");
   assert.equal(await session(verified), null);
