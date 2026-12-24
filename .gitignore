@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 pingit.sqlite*
 /dist/
 /node_modules/
