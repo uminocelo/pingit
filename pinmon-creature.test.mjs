@@ -33,7 +33,7 @@ function lowest(parts, angles) {
 test("each element has its own gear, and stage 0 has none", () => {
   const g = genes.create(player(3), { arms: 2 });
   const draw = (stage, element) =>
-    JSON.stringify(creature.build(stage, g, element));
+    JSON.stringify(creature.build(stage, g, [].concat(element)));
   for (const stage of [1, 2, 3, 4])
     assert.equal(
       new Set(genes.elements.map((e) => draw(stage, e))).size,
@@ -41,6 +41,18 @@ test("each element has its own gear, and stage 0 has none", () => {
     );
   assert.equal(new Set(genes.elements.map((e) => draw(0, e))).size, 1);
   assert(draw(2, "unknown") === draw(2, "neutral"));
+  assert(draw(2, []) === draw(2, "neutral"));
+  // Learned elements change the charms and nothing else.
+  const parts = (known) =>
+    Object.fromEntries(
+      creature.build(4, g, known).map((p) => [p.name, JSON.stringify(p)]),
+    );
+  const before = parts(["fire"]),
+    after = parts(["fire", "water"]);
+  assert.deepEqual(
+    Object.keys(after).filter((name) => after[name] !== before[name]),
+    ["orbit"],
+  );
 });
 const place = (parts, angles, name) => {
   const i = parts.findIndex((p) => p.name === name);
@@ -81,7 +93,7 @@ test("bodies have the parts their genes ask for and stand on the ground", () => 
   for (let id = 1; id <= 90; id++) {
     const g = genes.create(player(id, { seed: "b" + id }), {}, polyglot),
       stage = id % 5,
-      parts = creature.build(stage, g, genes.elements[id % 6]);
+      parts = creature.build(stage, g, genes.elements.slice(id % 6));
     const count = (name) =>
       parts.filter((p) => new RegExp("^" + name + "\\d*$").test(p.name)).length;
     assert.equal(count("leg[LR]"), g.legs);

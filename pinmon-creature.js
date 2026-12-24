@@ -53,7 +53,12 @@ const pinmonCreature = (() => {
       for (let i = 0; i < data.length; i++) if (i % 9 < 3) data[i] *= k;
   }
 
-  function build(stage, genes, element = "neutral") {
+  // Elements are in the order they were learned. The first one chooses the
+  // gear, and the charms show them all.
+  function build(stage, genes, elements = []) {
+    const known = elements.filter((e) => Object.hasOwn(gear, e));
+    if (!known.length) known.push("neutral");
+    const [element] = known;
     const parts = [];
     const part = (name, pivot, parent = null) => {
       const made = { name, pivot, parent, solid: [], flat: [] };
@@ -61,7 +66,6 @@ const pinmonCreature = (() => {
       return made;
     };
     const { coat, second, accent } = genes;
-    if (!Object.hasOwn(gear, element)) element = "neutral";
     const [main, dark, plate, cuff, glow] = gear[element];
     const kit = {
       ...{ part, stage, element, main, dark, plate, cuff, glow },
@@ -110,7 +114,7 @@ const pinmonCreature = (() => {
     if (genes.fins !== "none") addFins(kit, genes, body);
     addBack(kit, genes, body);
     if (stage >= 1) addCollar(kit, body);
-    if (stage >= 2) addCharms(kit, body);
+    if (stage >= 2) addCharms(kit, body, known);
     if (stage >= 3) {
       const badge = part("badge", body.chest, body.root);
       blob(badge.solid, [0, 0, 0], [0.064, 0.06, 0.024], plate, 4, 0, 14);
@@ -1334,13 +1338,14 @@ const pinmonCreature = (() => {
     if (stage >= 3 || longer > 1) ribbon("ribbonR", 0.05, 0.28, dark);
   }
 
-  // Stage 2: three charms that circle the pinmon.
-  function addCharms({ part, element }, body) {
+  // Stage 2: charms that circle the pinmon, with every element it knows.
+  function addCharms({ part }, body, known) {
+    const count = [0, 3, 4][known.length] ?? known.length;
     const orbit = part("orbit", add(body.neck, [0, -0.06, 0]), body.root);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + 0.5;
-      const at = [Math.cos(a) * 0.5, (i - 1) * 0.07, Math.sin(a) * 0.5];
-      emblem(orbit.solid, element, at, 1.15);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + 0.5;
+      const at = [Math.cos(a) * 0.5, ((i % 3) - 1) * 0.07, Math.sin(a) * 0.5];
+      emblem(orbit.solid, known[i % known.length], at, 1.15);
     }
   }
 

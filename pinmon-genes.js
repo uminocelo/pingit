@@ -180,7 +180,7 @@ const pinmonGenes = (() => {
     genes.pattern = Math.floor(draw(source, "pattern") * 65536);
     return genes;
   }
-  // A pinmon's element comes from the paradigms of its player's languages.
+  // Elements come from the paradigms of the player's languages.
   // Almost every language is a little imperative, so each element is divided
   // by how common its paradigms are.
   const elements = {
@@ -196,23 +196,64 @@ const pinmonGenes = (() => {
       /declarative|logic|constraint|meta|reflective|macro|array|stack|concatenative|generic|quantum|language-oriented|rule/,
     ],
   };
-  // Without a known paradigm, a pinmon stays neutral.
-  function element(paradigms = {}) {
+  // Functional languages built around concurrency teach two elements.
+  const both = ["Elixir", "Erlang", "Gleam", "Clojure", "Scala"];
+  // The elements that one language teaches, strongest first. A language
+  // without known paradigms teaches none.
+  function teaches({ name, paradigms = [] }) {
+    if (both.includes(name)) return ["wind", "water"];
     const scores = {};
-    for (const [name, share] of Object.entries(paradigms)) {
-      const found = Object.keys(elements).find((e) =>
-        elements[e][1].test(name),
-      );
-      if (found && share > 0)
-        scores[found] = (scores[found] ?? 0) + share / elements[found][0];
+    for (const tag of new Set(paradigms.map((p) => p.toLowerCase()))) {
+      const found = Object.keys(elements).find((e) => elements[e][1].test(tag));
+      if (found) scores[found] = (scores[found] ?? 0) + 1 / elements[found][0];
     }
-    return Object.keys(elements).reduce(
-      (best, e) => ((scores[e] ?? 0) > (scores[best] ?? 0) ? e : best),
-      "neutral",
-    );
+    return Object.keys(scores)
+      .sort((a, b) => scores[b] - scores[a])
+      .slice(0, 1);
   }
+  // An element is learned with a tenth of the player's code, or 100 KB of it,
+  // whichever comes first.
+  const enough = { share: 0.1, bytes: 100000 };
+  // Adds what the languages teach to the elements a pinmon already has. The
+  // first element stays first, and none is ever lost.
+  function learn(languages, known = []) {
+    const total = languages.reduce((n, { bytes }) => n + bytes, 0);
+    const main = {},
+      taught = {};
+    for (const language of languages) {
+      const list = language.bytes > 0 ? teaches(language) : [];
+      if (list.length) main[list[0]] = (main[list[0]] ?? 0) + language.bytes;
+      for (const e of list) taught[e] = (taught[e] ?? 0) + language.bytes;
+    }
+    const most = (amounts) => (a, b) => amounts[b] - amounts[a];
+    const learned = Object.keys(taught)
+      .filter(
+        (e) => taught[e] >= enough.bytes || taught[e] >= total * enough.share,
+      )
+      .sort(most(taught));
+    // Any amount of code is enough for the first element.
+    const first = Object.keys(main).sort(most(main)).slice(0, 1);
+    return [...new Set([...known, ...(known.length ? [] : first), ...learned])];
+  }
+  const blends = {
+    "earth fire": "Magma",
+    "earth water": "Nature",
+    "earth wind": "Sand",
+    "earth spirit": "Crystal",
+    "fire water": "Steam",
+    "fire wind": "Lightning",
+    "fire spirit": "Soulfire",
+    "water wind": "Ice",
+    "water spirit": "Dream",
+    "wind spirit": "Aurora",
+  };
+  // The name of every pair of elements that a pinmon has.
+  const combine = (known) =>
+    Object.keys(blends)
+      .filter((pair) => pair.split(" ").every((e) => known.includes(e)))
+      .map((pair) => blends[pair]);
   return {
-    ...{ create, limits, options, agree, element },
+    ...{ create, limits, options, agree, teaches, learn, combine },
     elements: ["neutral", ...Object.keys(elements)],
   };
 })();
