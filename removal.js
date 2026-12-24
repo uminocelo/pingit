@@ -23,6 +23,7 @@ async function clearLocalSaves(key) {
     pinKey(),
     "pingoBest:" + key,
     previousKey(key),
+    onlineKey(key),
   ])
     localStorage.removeItem(name);
   await new Promise((resolve, reject) => {

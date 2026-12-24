@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrate, saveSnapshot } from "./storage.mjs";
+import { migrate, saveSnapshot, onlineSaves } from "./storage.mjs";
 
 const id = "github:7",
   nick = "nickname:sample";
@@ -58,6 +58,37 @@ test("migration retains sessions, pending jobs and first awards without upgradin
   assert.deepEqual(inspect(db), state);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
+test("online saves replace only the revision they started from", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  db.exec("INSERT INTO profiles VALUES('github:1','one')");
+  let time = 1000;
+  const saves = onlineSaves(db, () => time);
+  assert.equal(saves.get("github:1"), null);
+  assert.equal(saves.put("github:1", "stale", { best: 1 }), null);
+  const first = saves.put("github:1", "", { best: 9, pet: "a" });
+  assert.equal(saves.put("github:1", "", { best: 1 }), null);
+  // A clock that moves back must not make a newer save look older.
+  time = 10;
+  const second = saves.put("github:1", first.revision, { best: 4, pet: "b" });
+  assert.equal(second.savedAt, 1001);
+  assert.equal(second.best, 9);
+  assert.equal(saves.put("github:1", first.revision, { best: 1 }), null);
+  assert.deepEqual(saves.get("github:1"), {
+    revision: second.revision,
+    savedAt: 1001,
+    save: { best: 9, pet: "b" },
+  });
+  // A revision from a deleted save never matches a new one.
+  saves.remove("github:1");
+  assert.equal(saves.put("github:1", second.revision, { best: 1 }), null);
+  assert.notEqual(
+    saves.put("github:1", "", { best: 1 }).revision,
+    first.revision,
+  );
+});
+
 test("failed migration restores legacy schema and rejects unsupported future versions", (t) => {
   const db = new DatabaseSync(":memory:");
   t.after(() => db.close());

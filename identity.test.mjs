@@ -224,6 +224,40 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   assert.equal((await cards("seal", "x".repeat(1000001))).status, 413);
   assert.equal((await cards("seal", forged, "")).status, 401);
   assert.equal((await cards("seal", forged, nick, "github:123")).status, 409);
+  const save = (method, revision, body, sid = verified, headers = {}) =>
+    request(origin + "/api/save?revision=" + revision, {
+      method,
+      headers: {
+        cookie: sid,
+        origin,
+        "x-pingit-profile": "github:123",
+        ...headers,
+      },
+      body,
+    });
+  assert.equal(await (await save("GET", "")).json(), null);
+  assert.equal((await save("PUT", "", forged, nick)).status, 403);
+  assert.equal((await save("PUT", "", forged, "")).status, 401);
+  assert.equal(
+    (await save("PUT", "", forged, verified, { origin: "https://x.test" }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await save("GET", "", undefined, verified, { "x-pingit-profile": "x" }))
+      .status,
+    409,
+  );
+  assert.equal((await save("PUT", "", "{}")).status, 400);
+  assert.equal((await save("PUT", "", "x".repeat(500001))).status, 413);
+  const { revision } = await (await save("PUT", "", forged)).json();
+  assert.equal((await save("PUT", "", forged)).status, 412);
+  assert.equal((await save("GET", revision)).status, 204);
+  const stored = (await (await save("GET", "")).json()).save;
+  assert.equal(stored.owner.toLowerCase(), login.toLowerCase());
+  assert.equal(stored.look, null);
+  assert.equal((await save("DELETE", "")).status, 204);
+  assert.equal(await (await save("GET", revision)).json(), null);
   assert.equal((await get("/api/atlas")).status, 401);
   assert.equal((await get("/api/atlas?regions")).status, 401);
   const regions = await (await get("/api/atlas?regions", nick)).json();

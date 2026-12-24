@@ -42,8 +42,8 @@ discarded after reading identity. The SQLite database stores profiles and
 hashed session identifiers in the profiles volume. Container restarts preserve
 them. Removing the volume deletes them.
 
-Hosted pets, event history and Skyrunner records stay in this browser
-unless you move them with a [Memory Card](#memory-card).
+Hosted pets, event history and Skyrunner records stay in this browser unless
+you move them with a [Memory Card](#memory-card) or turn on its online save.
 Verified saves follow the numeric GitHub ID across renames. Unverified
 nicknames get separate local slots. On first opening Tamagotchi with an empty slot,
 a standalone save matching the current username offers **Copy save** or
@@ -115,7 +115,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 9 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 10 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -128,7 +128,7 @@ sharing table. No profile is published during the upgrade.
 Version 7 records when each nickname preview expires, 60 days after its last
 sign-in. Existing previews start a full period at the upgrade.
 Version 8 adds language bytes per public repository, described below.
-Version 9 adds this server's Memory Card key.
+Version 9 adds this server's Memory Card key. Version 10 adds online saves.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new stages once and complete the queued job atomically.
@@ -207,7 +207,8 @@ Opening either game directly uses the original sprite and standalone storage.
 For browser checks, install the version of Playwright pinned in
 `.github/workflows/validate.yml` (`npm install --no-save --no-package-lock
 playwright@1.65.1`, then `npx playwright install --only-shell chromium`).
-Run `node games.browser.mjs controller` for the gamepad journey (port 18758)
+Run `node games.browser.mjs controller` for the gamepad journey (port 18758),
+`node games.browser.mjs online` for online saves in two browsers (port 18759)
 and `node games.browser.mjs` to
 check both games, save copying, session changes and logout using synthetic
 profiles on port 18757.
@@ -294,6 +295,25 @@ make valid cards, so share it only with people you trust. Files are sent to
 Pingit to be sealed or opened and are not stored. `card.js` checks the
 contents and `seal.mjs` encrypts them.
 Choosing a file needs a keyboard, mouse or touch, not only a controller.
+
+### Online save
+
+GitHub accounts can turn on **Online save** on the same screen. Pingit then
+keeps the pet, claimed events and Skyrunner best on its server, and every
+browser signed in to that account shares them. It is off until the player turns
+it on, and nicknames cannot use it.
+
+- The browser keeps its own copy, so games work offline and upload later.
+- The higher Skyrunner best always stays.
+- If the pet changed in two places, Pingit shows both and asks. The other one
+  becomes **Previous save**. It asks too if the server was restored from an
+  older backup.
+- Turning it off, or deleting the account, deletes the online copy. Browsers keep theirs.
+
+Whoever runs the server can read these saves. They come from browsers, so they
+never affect evolution XP. `GET`, `PUT` and `DELETE /api/save` hold one save
+of up to 500 KB per account. A write must name the revision it replaces, so an
+outdated browser cannot overwrite a newer save.
 
 ## Controllers
 

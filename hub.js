@@ -92,6 +92,7 @@ function route() {
   document.querySelector("iframe")?.remove();
   if (!playing) {
     refresh();
+    syncOnline();
     if (returning)
       q("section [aria-current=true]").focus({ preventScroll: true });
     checkReveal();
@@ -131,6 +132,7 @@ async function recheck() {
     if (user?.saveKey !== account.saveKey || user.login !== account.login)
       return clearSession();
     if (el("game").hidden) refresh();
+    syncOnline();
   } catch {}
 }
 if (changes) changes.onmessage = recheck;

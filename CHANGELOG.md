@@ -7,9 +7,11 @@
 - A card also carries pinmon's evolved form, so a nickname can show it. Files
   are encrypted by the server and do not open if edited. Pingits that share a
   `CARD_KEY` accept each other's cards.
+- Keep your pet and best score online with a GitHub account, if you turn it on.
+  Pingit asks which save to keep when two browsers changed the pet.
 - Play with friends from your own computer. `scripts/host-friends.sh` shares
   Pingit through an ngrok link until you stop it.
-- The database moves to schema 9. Back it up before upgrading, since older
+- The database moves to schema 10. Back it up before upgrading, since older
   versions cannot open it.
 
 ## v0.3.0 · New routes and resumable sync

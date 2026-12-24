@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
 
 function transaction(db, write) {
@@ -161,6 +162,14 @@ const migrations = [
     db.exec(
       "CREATE TABLE server_keys(name TEXT PRIMARY KEY, value BLOB NOT NULL) STRICT;",
     ),
+  // Optional online saves. A row exists only while the player keeps it on.
+  (db) =>
+    db.exec(`CREATE TABLE saves(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id),
+      revision TEXT NOT NULL,
+      saved_at INTEGER NOT NULL,
+      card TEXT NOT NULL CHECK(json_valid(card))
+    ) STRICT;`),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -212,6 +221,50 @@ export function languageCache(db, profile, now = Date.now, resuming = false) {
   };
 }
 
+// Writes must name the revision they replace. Revisions are random, so one
+// from a deleted save or a restored backup can never match a different save.
+export function onlineSaves(db, now = Date.now) {
+  const read = db.prepare("SELECT * FROM saves WHERE profile=?");
+  const get = (profile) => {
+    const row = read.get(profile);
+    return row
+      ? {
+          revision: row.revision,
+          savedAt: row.saved_at,
+          save: JSON.parse(row.card),
+        }
+      : null;
+  };
+  return {
+    get,
+    // Returns null when another device saved first.
+    put(profile, expected, save) {
+      let result = null;
+      transaction(db, () => {
+        const current = get(profile);
+        if ((current?.revision ?? "") !== expected) return;
+        result = {
+          revision: randomBytes(12).toString("base64url"),
+          savedAt: Math.max(now(), (current?.savedAt ?? 0) + 1),
+          best: Math.max(save.best, current?.save.best ?? 0),
+        };
+        db.prepare(
+          `INSERT INTO saves VALUES(?,?,?,?) ON CONFLICT(profile) DO UPDATE SET
+ revision=excluded.revision,saved_at=excluded.saved_at,card=excluded.card`,
+        ).run(
+          profile,
+          result.revision,
+          result.savedAt,
+          JSON.stringify({ ...save, best: result.best }),
+        );
+      });
+      return result;
+    },
+    remove: (profile) =>
+      db.prepare("DELETE FROM saves WHERE profile=?").run(profile),
+  };
+}
+
 // Children first. Every table that references a profile must be listed.
 function erase(db, profile) {
   for (const table of [
@@ -224,6 +277,7 @@ function erase(db, profile) {
     "evolution_cache",
     "nickname_expiry",
     "repository_languages",
+    "saves",
   ])
     db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
   db.prepare("DELETE FROM profiles WHERE id=?").run(profile);

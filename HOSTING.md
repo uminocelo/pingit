@@ -66,9 +66,9 @@ stays the same, so set this up once:
 
 Follow [Set up](#set-up) on the server, then [back up](#back-up) here and
 [restore](#restore) there. GitHub accounts, evolution, postcards and the
-Memory Card key move with the database. Pets and Skyrunner records stay in
-each friend's browser under the old link, so ask everyone to save a Memory
-Card **before** you stop sharing, then load it at the new address.
+Memory Card key move with the database, and so do online saves. Other pets
+and Skyrunner records stay in each friend's browser under the old link, so ask
+everyone without an online save to save a Memory Card **before** you stop sharing, then load it at the new address.
 
 ## Set up
 
@@ -149,8 +149,8 @@ docker compose exec -T pingit rm /tmp/backup.sqlite
 ```
 
 Keep copies on another machine. They contain GitHub usernames and activity
-totals, so store them privately. Pets and game records live in players'
-browsers and are not included.
+totals, and pets of players who turned on online saves, so store them
+privately. Other pets and game records live in players' browsers.
 
 ## Restore
 
