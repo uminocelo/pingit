@@ -1,0 +1,21 @@
+{
+  "orientation": "vertical",
+  "height": 7,
+  "legs": 2,
+  "arms": 6,
+  "tails": 5,
+  "tailShape": "whip",
+  "wings": "insect",
+  "horns": "none",
+  "back": "none",
+  "skin": "plain",
+  "feet": "paws",
+  "build": "compact",
+  "ears": "folded",
+  "eyes": "round",
+  "markings": "diamonds",
+  "coat": "#e6b944",
+  "second": "#16a326",
+  "accent": "#47cdf5",
+  "pattern": 14862
+}

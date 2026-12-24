@@ -194,7 +194,7 @@ const pinmonBody = (() => {
     );
   }
 
-  function ear(kind, side, coat, accent) {
+  function ear(kind, side, coat, accent, shade) {
     const solid = [],
       flat = [];
     const lean = side * 0.05;
@@ -269,43 +269,11 @@ const pinmonBody = (() => {
     return { solid, flat };
   }
 
-  function build(stage, genetics) {
-    const g = genetics?.base ?? {};
-    const accent = valid(genetics?.accents?.markings, "#ff9762");
-    const trail = valid(genetics?.accents?.movement, "#96eaff");
-    const pattern = Number.isFinite(g.pattern) ? g.pattern : 0;
-    const coat = ["#4bded6", "#29dabd", "#24cfcb", "#40d3eb", "#67e9dc"][stage];
-    const rim = stage === 4 ? gold : "#aeffff";
-    const pale = tint(coat, "#ffffff", 0.45);
-    const wide = g.silhouette === "broad" ? 1.16 : 1;
-    const pear = g.silhouette === "pear" ? 0.42 : 0.06;
-    const long = g.silhouette === "tall" ? 0.045 : 0;
-    const parts = [];
-    const part = (name, pivot, parent = null) => {
-      const made = { name, pivot, parent, solid: [], flat: [] };
-      parts.push(made);
-      return made;
-    };
-
-    // Torso, with a pale belly and the gene marking on the back.
-    const full = g.silhouette === "pear" ? 1.17 : 1;
-    const waist = [0.2 * wide * full, 0.165 + long, 0.17 * full];
-    const torso = part("torso", [0, 0.29 + long, 0]);
-    blob(torso.solid, [0, 0, 0], waist, coat, 2.3, pear);
-    decal(
-      torso.flat,
-      waist,
-      2.3,
-      [0, -0.02],
-      [0.115 * wide, 0.1 + long],
-      tint(coat, "#ffffff", 0.55),
-      { fine: 2, taper: pear },
-    );
-    const neck = 0.41 + long * 2;
-
-    // Head: a rounded box carrying the visor.
-    const skull = [0.3 * wide, 0.225 + long * 0.4, 0.255];
-    const head = part("head", [0, neck + skull[1] - 0.015, 0]);
+  // Pieces shared by every body plan. The kit holds the colors, genes and
+  // the function that adds a part.
+  function addHead(kit, skull, at, wide = 1, long = 0) {
+    const { part, g, stage, pattern, coat, shade, accent, brow } = kit;
+    const head = part("head", at);
     blob(head.solid, [0, 0, 0], skull, coat, 2.8, 0, 32);
     decal(head.flat, skull, 2.8, [0, -0.03], [0.245 * wide, 0.112], ink, {
       round: 4,
@@ -334,8 +302,8 @@ const pinmonBody = (() => {
             accent,
             { lift: 0.012 },
           );
-      const brow = [side * 0.13 * wide, 0.105];
-      decal(head.flat, skull, 2.8, brow, [0.06, 0.008], "#a5fff2");
+      const over = [side * 0.13 * wide, 0.105];
+      decal(head.flat, skull, 2.8, over, [0.06, 0.008], brow);
     }
     const mark = (out, r, power, y, size, side) => {
       const put = (x, dy, w, h, options) =>
@@ -383,13 +351,148 @@ const pinmonBody = (() => {
       ["earL", -1],
       ["earR", 1],
     ]) {
-      const at = part(
+      const made = part(
         name,
         [side * 0.165 * wide, skull[1] * 0.72, -0.01],
         "head",
       );
-      Object.assign(at, ear(g.ears, side, coat, accent));
+      Object.assign(made, ear(g.ears, side, coat, accent, shade));
     }
+  }
+  function addArm(kit, arm, end, side) {
+    const { part, stage, coat, shade, pale, trail, rim } = kit;
+    const elbow = [side * 0.052, -0.08, -0.006];
+    blob(arm.solid, [0, 0, 0], [0.058, 0.056, 0.06], coat, 2, 0, 14);
+    tube(
+      arm.solid,
+      (t) => scale(elbow, t),
+      (t) => 0.054 - t * 0.008,
+      coat,
+      1,
+      [0, 0, 1],
+      5,
+    );
+    const fore = part("fore" + end, elbow, "arm" + end);
+    const reach = (t) => [side * t * 0.026, -t * 0.074, t * 0.032];
+    blob(fore.solid, [0, 0, 0], [0.046, 0.046, 0.046], coat, 2, 0, 12);
+    tube(fore.solid, reach, (t) => 0.046 + t * 0.005, coat, 1, [0, 0, 1], 5);
+    const palm = add(reach(1), [side * 0.006, -0.022, 0.008]);
+    blob(fore.solid, palm, [0.05, 0.05, 0.056], coat, 2.2, 0, 14);
+    for (const i of [-1, 0, 1])
+      blob(
+        fore.solid,
+        add(palm, [
+          side * 0.006,
+          -0.04 + Math.abs(i) * 0.005,
+          0.012 + i * 0.032,
+        ]),
+        [0.024, 0.028, 0.02],
+        pale,
+        2,
+        0,
+        10,
+      );
+    blob(
+      fore.solid,
+      add(palm, [-side * 0.03, -0.004, 0.046]),
+      [0.02, 0.026, 0.021],
+      pale,
+      2,
+      0,
+      10,
+    );
+    if (stage >= 2) {
+      tube(
+        fore.solid,
+        (t) => reach(0.1 + t * 0.68),
+        (t) => 0.056 + t * 0.012,
+        stage >= 3 ? "#7173ba" : shade,
+        1,
+        [0, 0, 1],
+        3,
+      );
+      ring(
+        fore.solid,
+        reach(0.8),
+        [0.062, 0.062],
+        0.013,
+        stage >= 3 ? rim : trail,
+        16,
+      );
+    }
+    if (stage >= 3) {
+      blob(
+        arm.solid,
+        [side * 0.03, 0.025, 0],
+        [0.095, 0.066, 0.102],
+        "#8e8fe1",
+        2.4,
+        0.15,
+        16,
+      );
+      ring(arm.solid, [side * 0.03, -0.01, 0], [0.095, 0.102], 0.014, rim, 20);
+    }
+  }
+  function addHalo({ part }, skull) {
+    const halo = part("halo", [0, skull[1] + 0.33, -0.02], "head");
+    ring(halo.solid, [0, 0, 0], [0.16, 0.16], 0.018, gold, 32);
+    for (const [name, side] of [
+      ["starL", -1],
+      ["starR", 1],
+    ])
+      blob(
+        part(name, [side * 0.4, 0.26, 0], "head").solid,
+        [0, 0, 0],
+        [0.03, 0.05, 0.03],
+        gold,
+        0.8,
+        0,
+        8,
+      );
+  }
+
+  function build(stage, genetics) {
+    const g = genetics?.base ?? {};
+    const accent = valid(genetics?.accents?.markings, "#ff9762");
+    const trail = valid(genetics?.accents?.movement, "#96eaff");
+    const pattern = Number.isFinite(g.pattern) ? g.pattern : 0;
+    const coat = ["#4bded6", "#29dabd", "#24cfcb", "#40d3eb", "#67e9dc"][stage];
+    const rim = stage === 4 ? gold : "#aeffff";
+    const pale = tint(coat, "#ffffff", 0.45);
+    const wide = g.silhouette === "broad" ? 1.16 : 1;
+    const pear = g.silhouette === "pear" ? 0.42 : 0.06;
+    const long = g.silhouette === "tall" ? 0.045 : 0;
+    const parts = [];
+    const part = (name, pivot, parent = null) => {
+      const made = { name, pivot, parent, solid: [], flat: [] };
+      parts.push(made);
+      return made;
+    };
+
+    const kit = {
+      ...{ part, g, stage, pattern, coat, shade, pale, accent, trail, rim },
+      brow: "#a5fff2",
+    };
+
+    // Torso, with a pale belly and the gene marking on the back.
+    const full = g.silhouette === "pear" ? 1.17 : 1;
+    const waist = [0.2 * wide * full, 0.165 + long, 0.17 * full];
+    const torso = part("torso", [0, 0.29 + long, 0]);
+    blob(torso.solid, [0, 0, 0], waist, coat, 2.3, pear);
+    decal(
+      torso.flat,
+      waist,
+      2.3,
+      [0, -0.02],
+      [0.115 * wide, 0.1 + long],
+      tint(coat, "#ffffff", 0.55),
+      { fine: 2, taper: pear },
+    );
+    const neck = 0.41 + long * 2;
+
+    // Head: a rounded box carrying the visor.
+    const skull = [0.3 * wide, 0.225 + long * 0.4, 0.255];
+    addHead(kit, skull, [0, neck + skull[1] - 0.015, 0], wide, long);
 
     // Legs: a round thigh, a knee, and a dark boot cuff over a foot with toes.
     for (const [end, side] of [
@@ -444,84 +547,7 @@ const pinmonBody = (() => {
       ["R", 1],
     ]) {
       const arm = part("arm" + end, [side * 0.178 * wide, neck - 0.07, 0.005]);
-      const elbow = [side * 0.052, -0.08, -0.006];
-      blob(arm.solid, [0, 0, 0], [0.058, 0.056, 0.06], coat, 2, 0, 14);
-      tube(
-        arm.solid,
-        (t) => scale(elbow, t),
-        (t) => 0.054 - t * 0.008,
-        coat,
-        1,
-        [0, 0, 1],
-        5,
-      );
-      const fore = part("fore" + end, elbow, "arm" + end);
-      const reach = (t) => [side * t * 0.026, -t * 0.074, t * 0.032];
-      blob(fore.solid, [0, 0, 0], [0.046, 0.046, 0.046], coat, 2, 0, 12);
-      tube(fore.solid, reach, (t) => 0.046 + t * 0.005, coat, 1, [0, 0, 1], 5);
-      const palm = add(reach(1), [side * 0.006, -0.022, 0.008]);
-      blob(fore.solid, palm, [0.05, 0.05, 0.056], coat, 2.2, 0, 14);
-      for (const i of [-1, 0, 1])
-        blob(
-          fore.solid,
-          add(palm, [
-            side * 0.006,
-            -0.04 + Math.abs(i) * 0.005,
-            0.012 + i * 0.032,
-          ]),
-          [0.024, 0.028, 0.02],
-          pale,
-          2,
-          0,
-          10,
-        );
-      blob(
-        fore.solid,
-        add(palm, [-side * 0.03, -0.004, 0.046]),
-        [0.02, 0.026, 0.021],
-        pale,
-        2,
-        0,
-        10,
-      );
-      if (stage >= 2) {
-        tube(
-          fore.solid,
-          (t) => reach(0.1 + t * 0.68),
-          (t) => 0.056 + t * 0.012,
-          stage >= 3 ? "#7173ba" : shade,
-          1,
-          [0, 0, 1],
-          3,
-        );
-        ring(
-          fore.solid,
-          reach(0.8),
-          [0.062, 0.062],
-          0.013,
-          stage >= 3 ? rim : trail,
-          16,
-        );
-      }
-      if (stage >= 3) {
-        blob(
-          arm.solid,
-          [side * 0.03, 0.025, 0],
-          [0.095, 0.066, 0.102],
-          "#8e8fe1",
-          2.4,
-          0.15,
-          16,
-        );
-        ring(
-          arm.solid,
-          [side * 0.03, -0.01, 0],
-          [0.095, 0.102],
-          0.014,
-          rim,
-          20,
-        );
-      }
+      addArm(kit, arm, end, side);
     }
 
     // The tail curls up. Its accent is a tip or rings, by pattern.
@@ -620,21 +646,7 @@ const pinmonBody = (() => {
       );
     }
     if (stage === 4) {
-      const halo = part("halo", [0, skull[1] + 0.33, -0.02], "head");
-      ring(halo.solid, [0, 0, 0], [0.16, 0.16], 0.018, gold, 32);
-      for (const [name, side] of [
-        ["starL", -1],
-        ["starR", 1],
-      ])
-        blob(
-          part(name, [side * 0.4, 0.26, 0], "head").solid,
-          [0, 0, 0],
-          [0.03, 0.05, 0.03],
-          gold,
-          0.8,
-          0,
-          8,
-        );
+      addHalo(kit, skull);
     }
     return parts;
   }
@@ -737,5 +749,6 @@ const pinmonBody = (() => {
   }
   // Pinmon grows a little at every stage.
   const height = (stage) => [0.245, 0.265, 0.28, 0.295, 0.3][stage];
-  return { build, pose, arrange, height };
+  const shapes = { surface, blob, tube, ring, decal, tint };
+  return { build, pose, arrange, height, shapes, addHead, addArm, addHalo };
 })();

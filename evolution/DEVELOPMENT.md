@@ -127,6 +127,17 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 4. [x] 13.4 Add elbows, knees, fingers and toes, and blend ears, legs and tail into the body.
 5. [ ] 13.5 Adjust the look, speed and Maxi's lines after the owner has played it.
 
+### M14 · Generated pinmons
+
+`pinmon-genes.js` is genetics recipe 2. It mixes the GitHub ID, first login time and a random seed into a separate draw per gene, so new genes never change existing ones. `pinmon-creature.js` builds the body. Players still use recipe 1.
+
+Bodies are upright (2 or 4 legs) or horizontal (0, 2, 4, 6 or 8 legs; none is a snake). Arms go up to 6, tails up to 9 and height from 0 to 9. Legs and arms come in pairs. `pinmon-genes.sample.json` guards the recipe: once players have recipe 2, a change to that file means redrawn pinmons.
+
+1. [x] 14.1 Draw genes from a seed and build every body, with walking for each kind.
+2. [ ] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.
+3. [ ] 14.3 Decide what happens to pinmons that already exist, and how menus, games and Memory Cards show new bodies.
+4. [ ] 14.4 Save the seed and first login with the profile, and switch players to recipe 2.
+
 ## Ideas for more games
 
 Not scheduled. Each would live in its own repository, work alone, support controllers and keep evolution cosmetic.
