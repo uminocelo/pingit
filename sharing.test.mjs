@@ -121,14 +121,15 @@ test("sharing requires explicit owner consent and rechecks revoked or changed ca
   );
   const svg = await first.text();
   assert.doesNotMatch(svg, privateFields);
-  assert.match(svg, /Junior/);
+  assert.match(svg, /Unranked/);
   const cached = (tag) => fetch(card, { headers: { "If-None-Match": tag } });
   const tag = first.headers.get("etag");
   assert.equal((await cached(tag)).status, 304);
+  db.exec("UPDATE sparks SET spent=931");
   sync(200);
   const changed = await cached(tag);
   assert.equal(changed.status, 200);
-  assert.match(await changed.text(), /Mid-level/);
+  assert.match(await changed.text(), /Platinum/);
   const fresh = changed.headers.get("etag");
   assert.notEqual(tag, fresh);
   assert.equal(

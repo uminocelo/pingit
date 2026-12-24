@@ -71,16 +71,25 @@ const pingitCard = (() => {
       throw Error("This card is damaged.");
     return { id, created, elements: [...elements], polyglot, hatched };
   }
+  // Cards made before ranks have a stage. It opens at that stage's first level.
+  const stageLevels = new Map([
+    ["Intern", 1],
+    ["Junior", 55],
+    ["Mid-level", 110],
+    ["Senior", 200],
+    ["Specialist", 350],
+  ]);
   // The evolved form, as confirmed by the server for a GitHub account.
   function readLook(look) {
-    const { owner, stage, total, genetics, traits, origin = null } = look;
+    const { owner, total, genetics, traits, origin = null } = look;
+    const level = look.level ?? stageLevels.get(look.stage);
     const { eyes, ears, silhouette, markings, pattern } = Object(
       genetics?.base,
     );
     const accents = Object(genetics?.accents);
     if (
       !isLogin(owner) ||
-      !oneOf("Intern", "Junior", "Mid-level", "Senior", "Specialist")(stage) ||
+      !(Number.isInteger(level) && level >= 1 && level <= 100000) ||
       !(Number.isFinite(total) && total >= 0) ||
       genetics?.version !== 1 ||
       !oneOf("round", "tall", "square", "wide")(eyes) ||
@@ -94,7 +103,7 @@ const pingitCard = (() => {
       throw Error("This card is damaged.");
     return {
       owner,
-      stage,
+      level,
       total,
       genetics: {
         version: 1,

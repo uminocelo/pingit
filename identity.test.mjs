@@ -259,6 +259,43 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   assert.equal((await cards("seal", "x".repeat(1000001))).status, 413);
   assert.equal((await cards("seal", forged, "")).status, 401);
   assert.equal((await cards("seal", forged, nick, "github:123")).status, 409);
+  // Sparks: three free ones, and ten from the first sync above.
+  const spend = (query, sid = verified, headers = {}, method = "POST") =>
+    request(origin + "/api/sparks/spend?" + query, {
+      method,
+      headers: {
+        cookie: sid,
+        origin,
+        "x-pingit-profile": "github:123",
+        ...headers,
+      },
+    });
+  const receipt = "receipt-0000000000";
+  const climb = "game=skyrunner&receipt=" + receipt;
+  assert.equal((await spend(climb, "")).status, 401);
+  assert.equal((await spend(climb, verified, {}, "PUT")).status, 405);
+  assert.equal((await spend(climb, nick)).status, 403);
+  assert.equal(
+    (await spend(climb, verified, { origin: "https://x.test" })).status,
+    403,
+  );
+  assert.equal(
+    (await spend(climb, verified, { "x-pingit-profile": "github:9" })).status,
+    409,
+  );
+  for (const bad of ["", "game=chess&receipt=" + receipt, "game=skyrunner"])
+    assert.equal((await spend(bad)).status, 400);
+  // Two tabs that send the same receipt at once spend one Spark.
+  for (const answer of await Promise.all([spend(climb), spend(climb)]))
+    assert.equal((await answer.json()).spent, 1);
+  for (let i = 1; i < 13; i++)
+    assert.equal((await spend(climb + i)).status, 200);
+  assert.equal((await spend(climb + "x")).status, 402);
+  assert.equal((await spend(climb)).status, 200);
+  const spent = await (await get("/api/pinmon", verified)).json();
+  assert.equal(spent.sparks.spent, 13);
+  assert.equal(spent.sparks.balance + spent.sparks.free, 0);
+  assert.equal((await (await get("/api/pinmon", nick)).json()).sparks, null);
   const save = (method, revision, body, sid = verified, headers = {}) =>
     request(origin + "/api/save?revision=" + revision, {
       method,

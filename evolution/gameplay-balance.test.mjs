@@ -34,8 +34,7 @@ test("real game loops repeat quickly without issuing evolution XP", () => {
     unlocks: ["first-route"],
   });
   assert.deepEqual(result, evaluate(sample));
-  assert.equal(result.stage, "Intern");
-  assert.equal(result.remaining, 0.5);
+  assert.equal(result.total, 499.5);
 });
 
 test("model ignores nickname, unproven, malformed and arbitrary score events", () => {

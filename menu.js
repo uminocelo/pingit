@@ -20,6 +20,7 @@ const art = {
     "M15 7h34v5h12q0 24-18 24l-7 6v9h12v6H16v-6h12v-9l-7-6Q3 36 3 12h12zM15 17H9q1 11 8 13zM49 17h6q-1 11-8 13z",
   Sky: "M32 3L61 57 32 43 3 57zM32 16L17 45 32 37 47 45z",
   Star: "M32 3l9 19 21 3-15 15 4 21-19-10-19 10 4-21L2 25l21-3z",
+  Spark: "M37 3L11 37H29L25 61L53 25H35Z",
   Heart: "M32 56L8 33C-9 13 18-3 32 16C46-3 73 13 56 33Z",
 };
 const icon = (k) =>
@@ -66,14 +67,10 @@ const read = (id) => () => q("#" + id).textContent;
 const care = [
   "Pingit Tamagotchi",
   "pinmon",
-  () => "Care for pinmon and sync GitHub activity",
+  () => "Care for pinmon and feed it Sparks",
   () => (location.hash = "tamagotchi"),
 ];
-const level = [
-  "Progression",
-  "Star",
-  () => read("level")() + " · " + read("xp")(),
-];
+const level = ["Progression", "Star", () => levelSummary()];
 const inventory = ["Inventory", "Heart", read("inventory")];
 const groups = {
   Settings: [
@@ -164,6 +161,7 @@ const groups = {
   ],
   pinmon: [
     ["Evolution", "Star", () => syncLabel, () => openJournal()],
+    ["Sparks", "Spark", () => sparkSummary(), () => openSparks()],
     [
       "Pet status",
       "Heart",

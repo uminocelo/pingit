@@ -118,7 +118,7 @@ test("profile rename, restart, failed sync and promotion preserve base genetics"
   languageBytes = { Go: 100, Elixir: 300 };
   client.collectCommits = async () => ({ publicCommits: 40000 });
   const changed = await refresh();
-  assert.equal(changed.earned.stage, "Specialist");
+  assert.ok(changed.earned.total >= 20000);
   assert.deepEqual(changed.genetics.base, original.genetics.base);
   assert.notDeepEqual(changed.genetics.accents, original.genetics.accents);
   client.collectRepositories = async () => {

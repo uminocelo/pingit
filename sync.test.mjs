@@ -120,7 +120,7 @@ test("GraphQL rate limit returned with HTTP 200 preserves reset time", async () 
   );
 });
 
-test("complete syncs cross each boundary exactly once and retain Specialist after loss and recovery", async (t) => {
+test("XP keeps its highest total and never changes the rank", async (t) => {
   const f = setup(t),
     s = f.start();
   let commits = 0,
@@ -138,17 +138,13 @@ test("complete syncs cross each boundary exactly once and retain Specialist afte
     await s.tick();
     return s.pinmon(key);
   }
-  const thresholds = [0, 500, 2500, 12500, 20000];
-  const names = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
-  for (const [i, xp] of thresholds.entries()) {
-    if (i) assert.equal((await sync(xp - 0.5)).earned.stage, names[i - 1]);
-    const current = await sync(xp);
-    assert.equal(current.earned.stage, names[i]);
-    assert.deepEqual(
-      current.history.map((h) => h.stage),
-      names.slice(0, i + 1),
-    );
-  }
+  const first = await sync(20000);
+  assert.deepEqual(first.earned, { total: 20000 });
+  assert.deepEqual(
+    first.history.map((row) => row.rank),
+    ["Unranked"],
+  );
+  assert.equal(first.sparks.level, 1);
   stars = 5;
   const peak = await sync(20000.5);
   assert.equal(peak.earned.total, 20075.5);

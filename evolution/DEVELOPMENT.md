@@ -163,6 +163,19 @@ A separate site where a GitHub username is enough to see an egg, get a README ca
 5. [x] 15.5 Load an egg file in Pingit.
 6. [ ] 15.6 Check both projects draw the same pinmon, then launch.
 
+### M16 · Sparks, levels and ranks
+
+GitHub gives the fuel, playing makes the pinmon grow. This replaces the rule that total XP alone determines the stage.
+
+Ranks start at level 30 (Iron), 55 (Silver), 70 (Gold), 110 (Platinum), 200 (Diamond) and 350 (Master), and never go down. The five bodies stay: Unranked and Iron use Intern, Silver and Gold use Junior, Platinum uses Mid-level, Diamond uses Senior and Master uses Specialist. Current players start at the first level of their stage.
+
+1. [x] 16.1 Count Sparks and levels on the server. The rules are in `sparks.js`.
+2. [x] 16.2 Spend Sparks in the Tamagotchi and Skyrunner, and show them in the menu. Nicknames use only the free ones, saved in their browser.
+3. [x] 16.3 Ranks replace stages everywhere. The database upgrade places current players.
+4. [ ] 16.4 One skill tree for all games: element, class, role and care. A point every 5 levels until 350, and four skills in a match.
+5. [ ] 16.5 Twelve classes, offered from GitHub habits and picked at Silver, and five roles chosen freely.
+6. [ ] 16.6 Pingit Arena, then regions that grow with the languages players use.
+
 ## Ideas for more games
 
 Not scheduled. Each would live in its own repository, work alone, support controllers and keep evolution cosmetic.

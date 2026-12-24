@@ -5,9 +5,6 @@ function refresh() {
   function display(name, pet) {
     if (current !== revision) return;
     el("profile").textContent = name;
-    el("level").textContent = "pinmon · Lv " + (1 + Math.floor(pet.xp / 5));
-    el("xp").textContent = (pet.xp % 5) + " / 5 XP to next level";
-    document.querySelector("progress").value = pet.xp % 5;
     el("inventory").textContent =
       pet.food + " snacks · " + pet.points + " skill pts";
     updatePet(pet);
@@ -16,9 +13,7 @@ function refresh() {
     if (current !== revision) return;
     el("profile").textContent = "Save unavailable";
     updatePet(null);
-    el("level").textContent = "pinmon";
-    el("xp").textContent = el("inventory").textContent = "";
-    document.querySelector("progress").value = 0;
+    el("inventory").textContent = "";
   }
   el("record").textContent = "Record unavailable";
   try {
@@ -67,7 +62,7 @@ function shareAppearance() {
   );
   game.setPinmon?.({
     version: 1,
-    stage: forms[currentStage],
+    rank: rankName(),
     image: "data:image/svg+xml," + encodeURIComponent(svg),
     feet: 42,
     echo: still()
@@ -94,6 +89,7 @@ function route() {
   document.querySelector("iframe")?.remove();
   if (!playing) {
     refresh();
+    showSparks();
     syncOnline();
     if (returning)
       q("section [aria-current=true]").focus({ preventScroll: true });
@@ -115,6 +111,7 @@ function route() {
   frame.onload = () => {
     frame.contentWindow.focus();
     shareAppearance();
+    showSparks();
     if (game === "skyrunner") offerRoutes(frame);
   };
   el("game").append(frame);
@@ -202,14 +199,14 @@ function showSync() {
   };
   const progress = snapshot.earned ?? preview;
   syncLabel = progress
-    ? progress.stage +
+    ? rankName() +
       " · " +
       progress.total +
       " XP" +
       (state === "ready" && !stale ? "" : " · " + labels[state])
     : labels[state];
   if (snapshot.carried)
-    syncLabel = snapshot.carried.stage + " · from @" + snapshot.carried.owner;
+    syncLabel = rankName() + " · from @" + snapshot.carried.owner;
   render();
   renderBadges();
   if (journal.open) renderJournal(labels[state]);
@@ -218,17 +215,14 @@ function showSync() {
   if (preview) {
     const { xp } = preview;
     lines.push(
-      progress.stage +
+      rankName() +
         " · " +
         progress.total +
         " XP" +
         (stale ? " (last complete)" : ""),
     );
     if (snapshot.earned) {
-      const { remaining, nextStage } = snapshot.earned;
-      lines.push(
-        nextStage ? remaining + " XP to " + nextStage : "Final stage reached",
-      );
+      lines.push(levelSummary());
       if (progress.total !== preview.total)
         lines.push("Current GitHub total · " + preview.total + " XP");
     } else if (snapshot.verified === false)
@@ -287,12 +281,14 @@ async function loadSync(action = "status") {
     const data = await res.json();
     if (current !== syncRequest) return;
     if (action === "ensure") return loadSync();
+    // An answer from before the last spend must not bring that Spark back.
+    if (snapshot?.sparks?.spent > data.sparks?.spent)
+      data.sparks = snapshot.sparks;
     snapshot = data;
     carryForm(snapshot);
-    updateAvatar(
-      Math.max(0, forms.indexOf((snapshot.earned ?? snapshot.carried)?.stage)),
-    );
+    updateAvatar(rankBody());
     shareAppearance();
+    showSparks();
     checkReveal();
   } catch {
     if (current !== syncRequest) return;

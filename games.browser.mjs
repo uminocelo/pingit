@@ -5,14 +5,19 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { migrate, saveSnapshot, welcomePlayer } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
+import sparks from "./sparks.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-// Pass "controller" for the gamepad journey or "online" for online saves, "hatch" for the egg. Each journey has its own port
+// Pass "controller" for the gamepad journey or "online" for online saves, "hatch" for the egg, "sparks" for levels. Each journey has its own port
 // and database, so both can run at the same time.
 const journey = process.argv[2] ?? "main";
-const port = { main: 18757, controller: 18758, online: 18759, hatch: 18760 }[
-  journey
-];
+const port = {
+  main: 18757,
+  controller: 18758,
+  online: 18759,
+  hatch: 18760,
+  sparks: 18761,
+}[journey];
 assert.ok(port);
 const origin = "http://127.0.0.1:" + port;
 const directory = mkdtempSync(join(tmpdir(), "test-evo-"));
@@ -24,7 +29,8 @@ Object.assign(process.env, {
 });
 const db = new DatabaseSync(file);
 migrate(db);
-function seed(i, total) {
+// Players start at Silver, so pinmon has gear to look at.
+function seed(i, total, level = 55) {
   const key = "github:" + i;
   db.prepare("INSERT OR IGNORE INTO profiles VALUES(?,?)").run(
     key,
@@ -73,6 +79,10 @@ function seed(i, total) {
     },
     Date.now() - 86400000,
   );
+  db.prepare("UPDATE sparks SET spent=? WHERE profile=?").run(
+    sparks.cost(level),
+    key,
+  );
   saveSnapshot(
     db,
     key,
@@ -113,7 +123,7 @@ try {
   // Hub, both games and Three skies using only a scripted controller.
   async function controllerJourney() {
     seed(4, 600);
-    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const page = await open(4, "", {}, () => {
       window.__pad = null;
       window.__rumbles = 0;
@@ -198,9 +208,11 @@ try {
         island.y = i * 90;
       }
     });
-    await press(DOWN);
-    await press(DOWN);
-    assert.equal(await inGame(() => document.activeElement.id), "route");
+    await frame.locator("#spark").waitFor();
+    for (const id of ["start", "spark", "route"]) {
+      await press(DOWN);
+      assert.equal(await inGame(() => document.activeElement.id), id);
+    }
     await press(A);
     await frame.locator("#stop.picking").waitFor();
     assert.equal(await frame.locator("#answers button").count(), 5);
@@ -353,10 +365,168 @@ try {
     await hatchJourney();
     assert.deepEqual(errors, []);
     console.log("Hatching browser checks passed");
+  } else if (journey === "sparks") {
+    await sparksJourney();
+    assert.deepEqual(errors, []);
+    console.log("Spark browser checks passed");
   } else await mainJourney();
+  async function sparksJourney() {
+    seed(1, 600, 1);
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
+    const record = () =>
+      db
+        .prepare("SELECT balance,spent FROM sparks WHERE profile='github:1'")
+        .get();
+    // The two syncs in the fixture: ten to welcome, and five new commits.
+    assert.equal(record().balance, 15);
+    const p = await open(1);
+    const pet = p.frameLocator("iframe");
+    const text = (id) => p.locator(id).textContent();
+    await p.waitForFunction(() => snapshot?.sparks);
+    assert.equal(await text("#level"), "pinmon · Lv 1");
+    await p.keyboard.press("ArrowLeft");
+    await p.keyboard.press("ArrowDown");
+    const item = p.locator('section [aria-current="true"]');
+    assert.match(await item.innerText(), /Sparks\s+15 saved · 3 free today/);
+    await p.keyboard.press("Enter");
+    assert.match(
+      await p.locator("main dialog").innerText(),
+      /1 Spark to Lv 3 · Iron at Lv 30/,
+    );
+    if (process.env.SHOTS)
+      await p.screenshot({ path: process.env.SHOTS + "/sparks-menu.png" });
+    await p.keyboard.press("Escape");
+
+    // Feeding a Spark raises the level and leaves the snacks alone.
+    await p.evaluate(() => (location.hash = "tamagotchi"));
+    await pet.locator("#level").filter({ hasText: "LV 1" }).waitFor();
+    assert.equal(await pet.locator("#pantry").isVisible(), false);
+    const snacks = await pet.locator("#food").innerText();
+    await pet.locator("#spark").click();
+    await pet.locator("#message").filter({ hasText: "Level 3!" }).waitFor();
+    assert.equal(await pet.locator("#level").innerText(), "LV 3");
+    assert.equal(await pet.locator("#spark-count").innerText(), "17 left");
+    assert.equal(await pet.locator("#food").innerText(), snacks);
+    if (process.env.SHOTS)
+      await p.screenshot({ path: process.env.SHOTS + "/sparks-pet.png" });
+
+    // The server takes the Spark, but its answer is lost. Trying again
+    // repeats the same receipt.
+    await p.route("**/api/sparks/spend?**", async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await pet.locator("#spark").click();
+    await pet
+      .locator("#message")
+      .filter({ hasText: "no Spark is lost" })
+      .waitFor();
+    assert.equal(record().spent, 2);
+    await p.unroute("**/api/sparks/spend?**");
+    await pet.locator("#spark").click();
+    await pet.locator("#message").filter({ hasText: "Level 5!" }).waitFor();
+    assert.equal(record().spent, 2);
+
+    // A Spark climb starts by itself. A normal climb stays free.
+    await p.evaluate(() => (location.hash = "skyrunner"));
+    await pet.locator("#spark").filter({ hasText: "16 left" }).waitFor();
+    if (process.env.SHOTS)
+      await p.screenshot({ path: process.env.SHOTS + "/sparks-sky.png" });
+    const sky = () => p.frame({ url: /pingo-skyrunner/ });
+    await pet.locator("#spark").click();
+    await sky().waitForFunction(() => golden && mode === "play");
+    assert.equal(record().spent, 3);
+    await p.waitForTimeout(500);
+    if (process.env.SHOTS)
+      await p.screenshot({ path: process.env.SHOTS + "/sparks-climb.png" });
+    await sky().evaluate(() => change("over"));
+    await pet.locator("#start").click();
+    assert.equal(await sky().evaluate(() => golden), false);
+    assert.equal(record().spent, 3);
+    await sky().evaluate(() => change("over"));
+
+    // Another tab used the rest.
+    db.exec("UPDATE sparks SET balance=0,freeUsed=3");
+    await pet.locator("#spark").click();
+    await pet.locator("#spark").filter({ hasText: "No Sparks left" }).waitFor();
+    assert.equal(await pet.locator("#spark").isDisabled(), true);
+    assert.equal(await sky().evaluate(() => mode), "over");
+    await p.evaluate(() => (location.hash = ""));
+    await p.locator("#level").filter({ hasText: "Lv 6" }).waitFor();
+    await p.context().close();
+
+    // The Spark that reaches Silver changes the body, and Home shows it.
+    seed(2, 600, 29);
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
+    db.prepare("UPDATE sparks SET spent=? WHERE profile='github:2'").run(
+      sparks.cost(55) - 1,
+    );
+    const riser = await open(2, "#tamagotchi");
+    const fed = riser.frameLocator("iframe");
+    await fed.locator("#level").filter({ hasText: "LV 54" }).waitFor();
+    assert.equal(await riser.evaluate(() => currentStage), 0);
+    await fed.locator("#spark").click();
+    await fed.locator("#level").filter({ hasText: "LV 55" }).waitFor();
+    await riser.waitForFunction(() => currentStage === 1);
+    assert.equal(await riser.evaluate(() => evolution.open), false);
+    await riser.evaluate(() => (location.hash = ""));
+    await riser
+      .locator("#evolution button", { hasText: "Continue" })
+      .waitFor({ timeout: 9000 });
+    assert.equal(await riser.locator("#form-name").innerText(), "Silver");
+    assert.match(await riser.locator("#evolution").innerText(), /LV 55/i);
+    if (process.env.SHOTS)
+      await riser.screenshot({ path: process.env.SHOTS + "/rank-up.png" });
+    const saved = riser.waitForResponse(/reveal/);
+    await riser.locator("#evolution button").click();
+    await saved;
+    assert.deepEqual(
+      db
+        .prepare(
+          "SELECT rank FROM rank_history WHERE profile='github:2' AND revealed_at IS NOT NULL ORDER BY rowid",
+        )
+        .all()
+        .map((row) => row.rank),
+      ["Unranked", "Iron", "Silver"],
+    );
+    await riser.evaluate(() => openJournal());
+    await riser.locator("#form", { hasText: "Silver" }).waitFor();
+    await riser.locator("#views button").last().click();
+    assert.match(
+      await riser.locator("#report").innerText(),
+      /Gold\s+Reach level 70/,
+    );
+    if (process.env.SHOTS)
+      await riser.screenshot({ path: process.env.SHOTS + "/rank-list.png" });
+    await riser.context().close();
+
+    // A nickname has the free ones, and keeps its level in this browser.
+    db.exec("INSERT INTO profiles VALUES('nickname:sam','sam')");
+    db.prepare(
+      "INSERT INTO sessions(hash,profile,expires) VALUES(?,'nickname:sam',?)",
+    ).run(createHash("sha256").update("9").digest("hex"), Date.now() + 100000);
+    const guest = await open(9, "#tamagotchi");
+    const own = guest.frameLocator("iframe");
+    for (const left of [2, 1, 0]) {
+      await own.locator("#spark").click();
+      await own
+        .locator("#spark-count")
+        .filter({ hasText: left + " left" })
+        .waitFor();
+    }
+    await guest.reload();
+    await own.locator("#level").filter({ hasText: "LV 6" }).waitFor();
+    assert.equal(await own.locator("#spark").isDisabled(), true);
+    // Alone, the game still has its pantry and no Sparks.
+    await guest.goto(origin + "/pingo-tamagotchi/index.html");
+    await guest.locator("#level").filter({ hasText: "LV 1" }).waitFor();
+    assert.equal(await guest.locator("#pantry").isVisible(), true);
+    assert.equal(await guest.locator("#sparks").isVisible(), false);
+    await guest.context().close();
+  }
   async function hatchJourney() {
     seed(1, 600);
-    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
     db.exec("UPDATE origins SET choice=NULL");
     const choice = () =>
       db.prepare("SELECT choice FROM origins WHERE profile='github:1'").get()
@@ -479,7 +649,7 @@ try {
     await p.locator("#evolution button", { hasText: "Continue" }).waitFor({
       timeout: 12000,
     });
-    assert.equal(await p.locator("#form-name").innerText(), "Junior");
+    assert.equal(await p.locator("#form-name").innerText(), "Silver");
     await p.locator("#evolution button").click();
     assert.notEqual(await p.evaluate(() => poseArt(currentStage)), shell);
     assert.equal(await p.evaluate(() => hatchery.open), false);
@@ -498,7 +668,7 @@ try {
   // One GitHub account in two browsers.
   async function onlineJourney() {
     seed(7, 600);
-    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const key = "github:7";
     const evolution = () =>
       db.prepare("SELECT best_half_xp n FROM pinmons").get().n;
@@ -563,7 +733,7 @@ try {
     // Real play uploads by itself, and an open game shows the update.
     await first.evaluate(() => (location.hash = "tamagotchi"));
     const game = first.frameLocator("iframe");
-    await game.locator("#level").filter({ hasText: "LV 9" }).waitFor();
+    await game.locator("#points").filter({ hasText: "Care 9" }).waitFor();
     await second.evaluate(() => (location.hash = "tamagotchi"));
     await second.frameLocator("iframe").locator("#play").click();
     for (let i = 0; i < 40 && stored()[0] !== 43; i++)
@@ -686,7 +856,7 @@ try {
   }
   async function mainJourney() {
     seed(1, 1673.5);
-    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const p = await open(1);
     await p.waitForFunction(() => currentStage === 1);
     async function explore(page) {
@@ -859,8 +1029,8 @@ try {
     const pet = p.frameLocator("iframe");
     await pet.locator("#copy").click();
     await pet.locator("#pet image").waitFor();
-    await game().waitForFunction(
-      () => document.querySelector("#level").textContent === "LV 9",
+    await game().waitForFunction(() =>
+      document.querySelector("#points").textContent.startsWith("Care 9 "),
     );
     const art = await pet.locator("#pet image").getAttribute("href");
     assert.equal(
@@ -1026,8 +1196,8 @@ try {
     await p.keyboard.press("Escape");
     await go("tamagotchi");
     await pet.locator("#pet image").waitFor();
-    await game().waitForFunction(
-      () => document.querySelector("#level").textContent === "LV 9",
+    await game().waitForFunction(() =>
+      document.querySelector("#points").textContent.startsWith("Care 9 "),
     );
     assert.equal(await pet.locator("#legacy").isVisible(), false);
     await game().evaluate(
@@ -1042,8 +1212,8 @@ try {
     await p.waitForSelector("iframe", { state: "detached" });
     await go("tamagotchi");
     await pet.locator("#fresh").click();
-    await game().waitForFunction(
-      () => document.querySelector("#level").textContent === "LV 1",
+    await game().waitForFunction(() =>
+      document.querySelector("#points").textContent.startsWith("Care 1 "),
     );
     const after = await saves();
     assert.deepEqual(after[0], original);
@@ -1055,7 +1225,7 @@ try {
     assert.equal(await direct.locator("#pet path").count(), 3);
     assert.equal(await direct.evaluate(() => window.pingitProfile), undefined);
     seed(2, null);
-    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
     await p
       .context()
       .addCookies([{ name: "pingo_sid", value: "2", url: origin }]);
@@ -1118,7 +1288,7 @@ try {
         return [pet?.xp ?? null, events, best];
       });
     seed(6, 600);
-    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const first = await open(6);
     await first.waitForFunction(() => routes.length && currentStage === 1);
     await first.evaluate(() => openMemory());
@@ -1175,10 +1345,11 @@ try {
     await second.waitForFunction(() => currentStage === 1);
     assert.equal(await second.evaluate(() => poseArt(currentStage)), formArt);
     await second.locator("#avatar").tap();
-    await second.locator("#form-name").filter({ hasText: "Junior" }).waitFor();
+    await second.locator("#form-name").filter({ hasText: "Silver" }).waitFor();
     await second.keyboard.press("Escape");
     await second.evaluate(() => openJournal());
-    await second.locator("#form").filter({ hasText: "Junior" }).waitFor();
+    await second.locator("#form").filter({ hasText: "Silver" }).waitFor();
+    assert.match(await second.locator("#level").innerText(), /Lv 55/);
     assert.match(
       await second.locator("#owner").innerText(),
       /@tester1 · Card from @tester6/,
@@ -1219,14 +1390,14 @@ try {
     await second.reload();
     await second
       .frameLocator("iframe")
-      .locator("#level")
-      .filter({ hasText: "LV 2" })
+      .locator("#points")
+      .filter({ hasText: "Care 2" })
       .waitFor();
     await second.context().close();
     await first.context().close();
     // Delete one account with its local saves. Others stay intact.
     seed(5, 600);
-    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const leaving = await open(5);
     await leaving.waitForFunction(() => currentStage === 1);
     await leaving.evaluate(async () => {

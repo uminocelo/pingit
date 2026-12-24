@@ -1,4 +1,4 @@
-// Pure preview for an already aggregated, public-only GitHub snapshot.
+// Total XP set these stages before ranks. The upgrade to ranks still reads them.
 export const stages = [
   ["Intern", 0],
   ["Junior", 500],
@@ -59,6 +59,7 @@ export function createLanguageRanker(catalog) {
   };
 }
 
+// Pure preview for an already aggregated, public-only GitHub snapshot.
 export function createEvaluator(
   catalog,
   rankLanguages = createLanguageRanker(catalog),
@@ -80,14 +81,9 @@ export function createEvaluator(
       pages: hasPages ? 50 : 0,
       profile: hasProfile ? 50 : 0,
     };
-    const total = Object.values(xp).reduce((a, b) => a + b, 0);
-    const index = stages.findLastIndex(([, minimum]) => total >= minimum);
-    const next = stages[index + 1];
     return {
       xp,
-      total,
-      stage: stages[index][0],
-      remaining: next ? next[1] - total : 0,
+      total: Object.values(xp).reduce((a, b) => a + b, 0),
       traits: languageTraits(languages),
       languages,
     };

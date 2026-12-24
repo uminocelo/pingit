@@ -66,8 +66,9 @@ and `node --test identity.test.mjs` with Node 24 for isolated session tests.
 
 The server loads the [language atlas and evaluator](evolution/README.md)
 from the image. Open **Profile → Evolution sync** for the latest GitHub XP
-preview, stage, breakdown and sync time. The preview reflects current public data. Verified accounts also retain their
-highest complete GitHub XP and stage in SQLite. Care XP stays separate. Without a data token the games still work.
+preview, rank, breakdown and sync time. The preview reflects current public data. Verified accounts also retain their
+highest complete GitHub XP in SQLite. XP does not change the rank, which comes
+from Sparks. Care XP stays separate. Without a data token the games still work.
 
 Sign-in and hub startup queue a background sync when no complete result
 exists or the last successful one is at least 24 hours old. **Refresh now**
@@ -96,7 +97,7 @@ and requests [language bytes](https://docs.github.com/en/rest/repos/repos#list-r
 once per distinct non-fork. It returns star totals, special repository flags,
 programming bytes and ranked shares from 0 to 1. The CLI does not write profiles or XP.
 The preview also includes annual and lifetime public commit contributions,
-the XP breakdown, stage and XP remaining. It reads [GitHub contribution
+and the XP breakdown. It reads [GitHub contribution
 collections](https://docs.github.com/en/graphql/reference/users#contributionscollection)
 from account creation through the reported UTC cutoff. Only commits GitHub
 credits to the profile in public repositories count, including contributions
@@ -117,7 +118,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 13 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 15 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -135,13 +136,45 @@ Versions 11 to 13 add origins: the date GitHub created the account, the learned
 elements, and whether the player kept the first pinmon or hatched a new one.
 Generated pinmons are drawn from the GitHub ID and that date alone, so a player
 has the same one in every Pingit. Players from before get the date from their
-next sign-in or sync.
+next sign-in or sync. Version 14 adds Sparks and levels, described below.
+Version 15 replaces stages with ranks. Current players start at the first level
+of the rank with the same body, and keep their dates.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
-half-points, record new stages once and complete the queued job atomically.
+half-points, record new ranks once and complete the queued job atomically.
 Nickname snapshots never create a pinmon. Keep a SQLite backup before updates.
 An older server needs its corresponding pre-upgrade database if rolled back.
 Run `node --test storage.test.mjs` to exercise migration and crash recovery.
+
+## Sparks and levels
+
+`sparks.js` holds the rules. The server keeps the numbers of verified players.
+A nickname has only the free Sparks, kept in its browser. A Memory Card carries the
+level of a GitHub player, and a nickname that loads one goes on from there. Levels
+that a nickname adds are not saved on a card. `energy.js` shows them under pinmon → **Sparks** and spends them
+for the games. A game defines `setSparks(view, take)`, and `take()` resolves to the
+new numbers, or null without a Spark. Tamagotchi feeds a Spark to the pet.
+Skyrunner lights one for a climb with a golden trail, which never helps the score.
+The care level comes from Tamagotchi's own XP and stays apart.
+
+- A sync gives one Spark for each new public commit, up to 10 a day, for at most
+  30 days at once. Unused ones add up. What is over the limit is lost. Commits
+  from before the first sync do not count, and that sync gives 10 Sparks.
+- Everyone also gets 3 free Sparks a day, which are spent first and do not add up.
+- Ranks start at level 30 (Iron), 55 (Silver), 70 (Gold), 110 (Platinum), 200
+  (Diamond) and 350 (Master), and are never lost. Unranked and Iron share the
+  first of the five bodies, and Silver and Gold the second. The body also sets
+  how many elements fit.
+- Only spent Sparks raise the level. Reaching a level takes (level² − 1) ÷ 13
+  Sparks in total, rounded up, and there is no last level.
+- `GET /api/pinmon` returns them as `sparks`, or null for nicknames.
+- `POST /api/sparks/spend?game=…&receipt=…` spends one, with a same-origin
+  verified session and its profile in `X-Pingit-Profile`. The game makes a new
+  random receipt for each spend and repeats it when it retries, so a Spark is
+  never spent twice. It answers 402 when there are none left.
+
+Run `node --test sparks.test.mjs`, and `node games.browser.mjs sparks` for both
+games (port 18761).
 
 ## Pinmon API
 
@@ -157,14 +190,13 @@ Run `node --test storage.test.mjs` to exercise migration and crash recovery.
 
 Both return sync state, last complete sync time (`synced`), staleness, failure,
 retry and refresh times in Unix milliseconds. The latest complete public
-snapshot supplies `preview` (XP breakdown, total, stage, remaining XP),
+snapshot supplies `preview` (XP breakdown and total),
 `languages` (ranked names, bytes and fractional shares) and `traits`
 (paradigm and type weights). Before the first complete sync, preview and
 traits are null and languages is empty.
 
-Verified profiles also receive `earned` (highest total, stage, nextStage and
-remaining XP) and `unlocks` (reward and unlockedAt). At Specialist, nextStage
-is null and remaining is zero. `origin` holds the GitHub ID, the date the
+Verified profiles also receive `earned` (highest total), `history` (each rank
+with its dates) and `unlocks` (reward and unlockedAt). `origin` holds the GitHub ID, the date the
 account was created and the elements that the generated pinmon is drawn from, `hatched`, and `asked`,
 which is false while a player from before has not chosen. It is private to
 the session and never appears on a public profile. A nickname can only refresh
@@ -172,15 +204,14 @@ its own preview. It always has null earned progress and an empty unlock list.
 
 ## Evolution reveals
 
-Version 3 adds a nullable reveal time to each stage record. Existing verified
-accounts see their earned forms on their next hub visit. The first reveal
-starts at Intern. Promotions start at the last seen stage. Skip jumps to the
-final form. Continue or Escape dismisses it. Reduced motion shows the result
+Each rank record has a nullable reveal time. A new rank is shown on the next
+visit to Home, never during a game. The first reveal starts at Unranked and later
+ones at the last seen rank. Skip jumps to the final form. Continue or Escape dismisses it. Reduced motion shows the result
 immediately. A game or an open details dialog delays the introduction.
 
 The pinmon response includes ordered history with earnedAt and revealedAt
-timestamps. POST /api/pinmon/reveal?stage=Junior acknowledges the earned
-stages through Junior only. It requires a same-origin verified session and
+timestamps. POST /api/pinmon/reveal?rank=Silver acknowledges the earned
+ranks through Silver only. It requires a same-origin verified session and
 a matching X-Pingit-Profile header to guard against stale tabs. The session
 determines ownership. Closing the page before dismissal leaves the reveal pending.
 
@@ -213,7 +244,7 @@ The 48×48 renderer in sprite.js accepts a stage index (0–4), the profile's
 genetics and traits, and an idle, breathe, blink, jump, fall or land pose.
 All forms share the same ground anchor. Artwork never controls collision
 detection. The hub calls each same-origin frame’s `setPinmon` on load and after
-sync. Version 1 carries the stage, a 48×48 SVG data URL and a foot anchor
+sync. Version 1 carries the rank, a 48×48 SVG data URL and a foot anchor
 in sprite pixels. Credentials and raw GitHub data stay out of the descriptor.
 Opening either game directly uses the original sprite and standalone storage.
 
@@ -238,21 +269,20 @@ Run `node --test sprite.test.cjs` for pose, feature and bounds checks.
 
 ## Evolution screen
 
-Open **pinmon → Evolution** to inspect XP, languages, traits and stage history.
+Open **pinmon → Evolution** to inspect XP, languages, traits and rank history.
 Use Left and Right to change tabs and Up and Down to scroll. Press Escape
 or controller B to return. Tap a tab and swipe through its details on touch
 screens. Select **Refresh now** or press controller A when refresh is available.
 
-The progress bar uses stage thresholds from `GET /api/pinmon`. Verified
-profiles keep their highest earned stage while the XP tab shows the latest
-complete snapshot. Nickname profiles show a preview. If a refresh fails,
+The progress bar shows the Sparks spent in the current level. Verified profiles
+keep their highest XP while the XP tab shows the latest complete snapshot. Nickname profiles show a preview. If a refresh fails,
 the last complete data stays visible and games remain available.
 
 ### Comparing syncs
 
 For verified players, **pinmon → Evolution → History** shows how current XP
 changed between the latest two complete syncs. A negative change leaves the
-highest earned stage intact. Public commit differences are grouped by year.
+highest XP and the rank intact. Public commit differences are grouped by year.
 The commit cutoff is the end of the requested contribution period, independent
 of when the sync finished. A changed count at the same cutoff is a revision.
 A later cutoff can include new activity and revisions. Closed years retain
@@ -414,7 +444,7 @@ Badges are cosmetic and do not affect XP or gameplay.
 
 Verified players can open **Profile → Public profile**. The preview is private.
 Publishing creates a public page and a live SVG card with pinmon and its
-stage. The GitHub handle and earned XP are optional and unchecked by default.
+rank. The GitHub handle and earned XP are optional and unchecked by default.
 The artwork reflects the current appearance. Raw GitHub data, account IDs,
 game saves, unlocks, sync status and history stay out of both responses.
 

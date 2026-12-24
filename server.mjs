@@ -9,6 +9,7 @@ import {
   chooseBody,
   welcomePlayer,
   retainNickname,
+  spendSpark,
 } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
 import { createAtlas, routes as routeList } from "./evolution/atlas.mjs";
@@ -42,6 +43,7 @@ const limitSignIn = createLimiter(20, 600000);
 const limitSync = createLimiter(120, 600000);
 const limitCards = createLimiter(60, 600000);
 const limitSaves = createLimiter(300, 600000);
+const limitSparks = createLimiter(120, 600000);
 const random = () => randomBytes(32).toString("base64url");
 
 const db = new DatabaseSync(process.env.DB_PATH || "pingit.sqlite");
@@ -82,7 +84,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pinmon-core/", "math.js body.js genes.js creature.js picture.js");
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
@@ -293,13 +295,13 @@ export function createPingitServer() {
           // server's records, or from a card this server opened.
           let look = null;
           if (session.user.verified) {
-            const { earned, genetics, traits, origin } = sync.pinmon(
+            const { earned, sparks, genetics, traits, origin } = sync.pinmon(
               session.profile,
             );
             if (earned && genetics)
               look = {
                 owner: session.user.login,
-                stage: earned.stage,
+                level: sparks.level,
                 total: earned.total,
                 genetics,
                 traits,
@@ -330,7 +332,7 @@ export function createPingitServer() {
         if (req.headers["x-pingit-profile"] !== session.profile)
           return send(409);
         return send(
-          sync.acknowledgeReveal(session.profile, url.searchParams.get("stage"))
+          sync.acknowledgeReveal(session.profile, url.searchParams.get("rank"))
             ? 204
             : 400,
         );
@@ -345,6 +347,31 @@ export function createPingitServer() {
         const choice = url.searchParams.get("choice");
         if (!["keep", "hatch"].includes(choice)) return send(400);
         return send(chooseBody(db, session.profile, choice) ? 204 : 409);
+      }
+      if (path === "/api/sparks/spend") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin || !session.user.verified)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        const game = url.searchParams.get("game");
+        const receipt = url.searchParams.get("receipt") ?? "";
+        if (
+          !["tamagotchi", "skyrunner"].includes(game) ||
+          !/^[\w-]{16,64}$/.test(receipt)
+        )
+          return send(400);
+        const wait = limitSparks(session.profile);
+        if (wait) {
+          res.setHeader("Retry-After", wait);
+          return send(429);
+        }
+        const result = spendSpark(db, session.profile, game, receipt);
+        // 402: out of Sparks. Nothing was spent.
+        return result
+          ? send(200, JSON.stringify(result), "application/json")
+          : send(402);
       }
       if (path === "/api/atlas/postcard") {
         if (!valid || !session.user) return send(401);

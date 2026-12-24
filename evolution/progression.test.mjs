@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createEvaluator, stages } from "./progression.mjs";
+import { createEvaluator } from "./progression.mjs";
 const data = JSON.parse(
   readFileSync(new URL("./languages.json", import.meta.url)),
 );
@@ -10,14 +10,7 @@ assert.equal(
 );
 const evaluate = createEvaluator(data);
 const base = { repositories: 0, stars: 0, publicCommits: 0, languageBytes: {} };
-for (const [i, [stage, min]] of stages.entries()) {
-  assert.equal(evaluate({ ...base, publicCommits: min * 2 }).stage, stage);
-  if (i)
-    assert.equal(
-      evaluate({ ...base, publicCommits: min * 2 - 1 }).stage,
-      stages[i - 1][0],
-    );
-}
+assert.equal(evaluate({ ...base, publicCommits: 999 }).total, 499.5);
 const mixed = evaluate({
   ...base,
   languageBytes: { Go: 30, Elixir: 60, go: 10, Other: 0 },
@@ -35,8 +28,8 @@ assert.equal(
     ...base,
     languageBytes: { Go: 50, Elixir: 50 },
     publicCommits: 39992,
-  }).stage,
-  "Specialist",
+  }).total,
+  20000,
 );
 assert.equal(
   evaluate({

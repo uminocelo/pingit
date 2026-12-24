@@ -104,9 +104,7 @@ function renderReport() {
       reportLine(label, numeric(value) + " XP");
     reportLine("Current total", numeric(preview.total) + " XP");
     if (earned && earned.total > preview.total)
-      note(
-        "Your highest total sets your stage. A lower current total never takes it away.",
-      );
+      note("Your highest total is kept, even when the current one is lower.");
   } else if (selectedView === 1) {
     note(
       languages.length
@@ -122,7 +120,7 @@ function renderReport() {
       const { elements } = snapshot.origin;
       const pairs = pinmonGenes.combine(elements);
       note(
-        `${snapshot.carried ? "This" : "Your"} pinmon hatched as ${/^[aeiou]/.test(body.dna) ? "an" : "a"} ${body.dna} ${body.form === "upright" || body.form === "walker" ? "creature" : body.form}. Its body stays through every stage.`,
+        `${snapshot.carried ? "This" : "Your"} pinmon hatched as ${/^[aeiou]/.test(body.dna) ? "an" : "a"} ${body.dna} ${body.form === "upright" || body.form === "walker" ? "creature" : body.form}. Its body stays through every rank.`,
       );
       reportLine("Elements", elements.join(" · ") || "None yet");
       if (pairs.length) reportLine("Combinations", pairs.join(" · "));
@@ -139,7 +137,7 @@ function renderReport() {
           silhouette +
           " shape and " +
           markings +
-          ". These stay through every stage.",
+          ". These stay through every rank.",
       );
     } else note("Sign in with GitHub to get permanent features.");
     for (const [pool, text] of [
@@ -166,9 +164,12 @@ function renderReport() {
     else {
       syncChanges(snapshot);
       note("First recorded on Pingit");
-      for (const stage of forms) {
-        const event = history.find((h) => h.stage === stage);
-        reportLine(stage, event ? dateLabel(event.earnedAt) : "Locked");
+      for (const [rank, level] of pingitSparks.ranks) {
+        const event = history.find((row) => row.rank === rank);
+        reportLine(
+          rank,
+          event ? dateLabel(event.earnedAt) : "Reach level " + level,
+        );
       }
     }
   }
@@ -190,7 +191,7 @@ function renderJournal(status) {
     snapshot;
   const { carried } = snapshot;
   const progress = earned ?? carried ?? preview;
-  const index = Math.max(0, forms.indexOf(progress?.stage));
+  const index = currentStage;
   const key = JSON.stringify([
     index,
     snapshot.genetics,
@@ -212,27 +213,21 @@ function renderJournal(status) {
       : carried
         ? " · Card from @" + carried.owner
         : " · Preview");
-  q("#form").textContent = progress?.stage ?? "pinmon";
-  q("#earned").textContent = progress
-    ? numeric(progress.total) +
-      (earned || carried ? " XP earned" : " XP preview")
-    : "XP pending";
+  q("#form").textContent = rankName();
+  const sparks = sparkView();
+  q("#earned").textContent = [
+    ...(sparks ? ["Lv " + sparks.level] : []),
+    progress
+      ? numeric(progress.total) + (earned || carried ? " XP" : " XP preview")
+      : "XP pending",
+  ].join(" · ");
   const bar = q("#journey");
-  bar.hidden = !progress;
-  if (progress) {
-    const floor = snapshot.thresholds[index];
-    bar.max = progress.remaining
-      ? progress.total - floor + progress.remaining
-      : 1;
-    bar.value = progress.remaining ? progress.total - floor : 1;
+  bar.hidden = !sparks;
+  if (sparks) {
+    bar.max = sparks.needed;
+    bar.value = sparks.progress;
   }
-  q("#goal").textContent = !progress
-    ? ""
-    : carried
-      ? "Evolves on @" + carried.owner + "’s GitHub account"
-      : progress.remaining
-        ? numeric(progress.remaining) + " XP to " + forms[index + 1]
-        : "Final stage reached";
+  q("#goal").textContent = levelSummary();
   const details = [status];
   if (synced)
     details.push(

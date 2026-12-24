@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
 import { pinmonGenes } from "./pinmon-core/index.mjs";
+import sparks from "./sparks.js";
 
 function transaction(db, write) {
   db.exec("BEGIN IMMEDIATE");
@@ -13,12 +14,25 @@ function transaction(db, write) {
   }
 }
 
-// The cache is replaceable. Only verified identities earn lasting progress.
-function award(db, profile, total, synced) {
-  if (!/^github:[1-9][0-9]*$/.test(profile)) return;
+function halfPoints(total) {
   const half = total * 2;
   if (typeof total !== "number" || !Number.isSafeInteger(half) || half < 0)
     throw Error("Invalid snapshot XP");
+  return half;
+}
+// The cache is replaceable. Only verified identities earn lasting progress.
+function keepBest(db, profile, total, synced) {
+  if (!/^github:[1-9][0-9]*$/.test(profile)) return;
+  db.prepare(
+    `INSERT INTO pinmons(profile,best_half_xp,created_at)
+ VALUES(?,?,?) ON CONFLICT(profile) DO UPDATE SET
+ best_half_xp=max(best_half_xp,excluded.best_half_xp)`,
+  ).run(profile, halfPoints(total), synced);
+}
+// Before ranks, total XP set the stage. Only the upgrade to version 2 uses this.
+function awardStages(db, profile, total, synced) {
+  if (!/^github:[1-9][0-9]*$/.test(profile)) return;
+  const half = halfPoints(total);
   const earned = stages.filter(([, threshold]) => threshold * 2 <= half);
   const stage = earned.at(-1)[0];
   db.prepare(
@@ -99,25 +113,90 @@ export function readOrigin(db, profile) {
       }
     : null;
 }
-// The stage earned decides how many elements fit, even if XP drops later.
+// The rank decides how many elements fit.
 function learnElements(db, profile, { languages, created }) {
   if (!profile.startsWith("github:")) return;
   rememberOrigin(db, profile, created);
   if (!languages) return;
-  const { stage } = db
-    .prepare("SELECT stage FROM pinmons WHERE profile=?")
-    .get(profile);
+  const [, , body] = sparks.ranks[readSparks(db, profile).rank];
   const known = readOrigin(db, profile).elements;
-  const learned = pinmonGenes.learn(
-    languages,
-    known,
-    stages.findIndex(([name]) => name === stage),
-  );
+  const learned = pinmonGenes.learn(languages, known, body);
   if (learned.length > known.length)
     db.prepare("UPDATE origins SET elements=? WHERE profile=?").run(
       JSON.stringify(learned),
       profile,
     );
+}
+
+const sparkFields = Object.keys(sparks.start());
+function sparkState(db, profile) {
+  return (
+    db
+      .prepare(`SELECT ${sparkFields} FROM sparks WHERE profile=?`)
+      .get(profile) ?? sparks.start()
+  );
+}
+const keepSparks = (db, profile, state) =>
+  db
+    .prepare(
+      `INSERT OR REPLACE INTO sparks(profile,${sparkFields}) VALUES(?${",?".repeat(sparkFields.length)})`,
+    )
+    .run(profile, ...sparkFields.map((field) => state[field]));
+export const readSparks = (db, profile, now = Date.now()) =>
+  sparks.view(sparkState(db, profile), sparks.day(now));
+function earnSparks(db, profile, { publicCommits }, synced) {
+  if (!profile.startsWith("github:") || publicCommits === undefined) return;
+  const state = sparkState(db, profile);
+  keepSparks(
+    db,
+    profile,
+    sparks.earn(state, publicCommits, sparks.day(synced)),
+  );
+}
+function recordRanks(db, profile, now) {
+  if (!profile.startsWith("github:")) return;
+  const record = db.prepare(
+    "INSERT INTO rank_history(profile,rank,earned_at) VALUES(?,?,?) ON CONFLICT(profile,rank) DO NOTHING",
+  );
+  const { rank } = readSparks(db, profile, now);
+  for (const [name] of sparks.ranks.slice(0, rank + 1))
+    record.run(profile, name, now);
+}
+// Spends one Spark in a game. The game makes a new receipt for each spend and
+// repeats it when it retries, so a lost answer never costs a second Spark.
+// Returns null when there is no Spark left.
+export function spendSpark(db, profile, game, receipt, now = Date.now()) {
+  let result = null;
+  transaction(db, () => {
+    const find = db.prepare(
+      "SELECT spent FROM spark_spends WHERE profile=? AND receipt=?",
+    );
+    let spend = find.get(profile, receipt);
+    if (!spend) {
+      const state = sparks.spend(sparkState(db, profile), sparks.day(now));
+      if (!state) return;
+      keepSparks(db, profile, state);
+      db.prepare("INSERT INTO spark_spends VALUES(?,?,?,?,?)").run(
+        profile,
+        receipt,
+        game,
+        now,
+        state.spent,
+      );
+      spend = state;
+      recordRanks(db, profile, now);
+      // A new rank may have room for one more element.
+      const synced = db
+        .prepare("SELECT snapshot FROM public_snapshots WHERE profile=?")
+        .get(profile);
+      if (synced) learnElements(db, profile, JSON.parse(synced.snapshot));
+    }
+    result = {
+      ...readSparks(db, profile, now),
+      gained: sparks.level(spend.spent) - sparks.level(spend.spent - 1),
+    };
+  });
+  return result;
 }
 
 // A nickname session lasts 30 days. Keep its data 30 more after that.
@@ -175,7 +254,7 @@ const migrations = [
       "SELECT profile,synced,json_extract(snapshot,'$.total') AS total FROM public_snapshots",
     );
     for (const row of snapshots.iterate())
-      award(db, row.profile, row.total, row.synced);
+      awardStages(db, row.profile, row.total, row.synced);
   },
   (db) => db.exec("ALTER TABLE stage_history ADD COLUMN revealed_at INTEGER"),
   // A verified player can finish a route before the first GitHub sync.
@@ -272,6 +351,58 @@ const migrations = [
     db.exec(`ALTER TABLE origins DROP COLUMN first_login;
  ALTER TABLE origins DROP COLUMN seed;
  ALTER TABLE origins ADD COLUMN created INTEGER;`),
+  // Sparks and levels. The next sync counts the commits a player already has.
+  (db) =>
+    db.exec(`CREATE TABLE sparks(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      commits INTEGER,
+      day INTEGER NOT NULL,
+      used INTEGER NOT NULL,
+      balance INTEGER NOT NULL CHECK(balance>=0),
+      freeDay INTEGER NOT NULL,
+      freeUsed INTEGER NOT NULL,
+      spent INTEGER NOT NULL CHECK(spent>=0)
+    ) STRICT;
+    CREATE TABLE spark_spends(
+      profile TEXT NOT NULL REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      receipt TEXT NOT NULL,
+      game TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      spent INTEGER NOT NULL,
+      PRIMARY KEY(profile,receipt)
+    ) STRICT;`),
+  // Ranks replace stages. Current players start at the first level of the rank
+  // that wears their stage's body, and keep the dates.
+  (db) => {
+    db.exec(`CREATE TABLE rank_history(
+      profile TEXT NOT NULL REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      rank TEXT NOT NULL,
+      earned_at INTEGER NOT NULL,
+      revealed_at INTEGER,
+      PRIMARY KEY(profile,rank)
+    ) STRICT;`);
+    const levels = [1, 55, 110, 200, 350];
+    const give = db.prepare(`INSERT INTO sparks VALUES(?,NULL,0,0,0,0,0,?)
+ ON CONFLICT(profile) DO UPDATE SET spent=spent+excluded.spent`);
+    const reached = db.prepare(
+      "SELECT earned_at,revealed_at FROM stage_history WHERE profile=? AND stage=?",
+    );
+    const record = db.prepare("INSERT INTO rank_history VALUES(?,?,?,?)");
+    for (const { profile, stage } of db
+      .prepare("SELECT profile,stage FROM pinmons")
+      .all()) {
+      const start = levels[stages.findIndex(([name]) => name === stage)];
+      give.run(profile, sparks.cost(start));
+      for (const [rank, from] of sparks.ranks) {
+        if (from > start) break;
+        // Iron and Gold had no stage. They came on the way to the next one.
+        const [name] = stages[levels.findIndex((level) => level >= from)];
+        const { earned_at, revealed_at } = reached.get(profile, name);
+        record.run(profile, rank, earned_at, revealed_at);
+      }
+    }
+    db.exec("DROP TABLE stage_history; ALTER TABLE pinmons DROP COLUMN stage;");
+  },
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -373,7 +504,7 @@ function erase(db, profile) {
     "sessions",
     "sharing",
     "unlocks",
-    "stage_history",
+    "rank_history",
     "origins",
     "pinmons",
     "public_snapshots",
@@ -381,6 +512,8 @@ function erase(db, profile) {
     "nickname_expiry",
     "repository_languages",
     "saves",
+    "sparks",
+    "spark_spends",
   ])
     db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
   db.prepare("DELETE FROM profiles WHERE id=?").run(profile);
@@ -477,9 +610,11 @@ export function saveSnapshot(db, profile, snapshot, synced) {
       `INSERT INTO public_snapshots(profile,snapshot,synced) VALUES(?,?,?)
  ON CONFLICT(profile) DO UPDATE SET snapshot=excluded.snapshot,synced=excluded.synced`,
     ).run(profile, JSON.stringify({ ...snapshot, comparison }), synced);
-    award(db, profile, snapshot.total, synced);
+    keepBest(db, profile, snapshot.total, synced);
+    recordRanks(db, profile, synced);
     awardBadges(db, profile, snapshot, synced);
     learnElements(db, profile, snapshot);
+    earnSparks(db, profile, snapshot, synced);
     db.prepare(
       "UPDATE evolution_cache SET due=NULL,attempts=0,failure=NULL WHERE profile=?",
     ).run(profile);
