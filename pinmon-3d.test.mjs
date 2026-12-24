@@ -88,6 +88,27 @@ test("stages add gear without losing anatomy", () => {
     assert(!names[stage - 1].includes(gear));
   }
 });
+test("limbs bend at joints that hang from the body", () => {
+  const parts = make(1);
+  const order = parts.map(({ name }) => name);
+  for (const end of ["L", "R"])
+    for (const [lower, upper] of [
+      ["shin" + end, "leg" + end],
+      ["fore" + end, "arm" + end],
+    ]) {
+      const part = parts.find(({ name }) => name === lower);
+      assert.equal(part.parent, upper);
+      assert(order.indexOf(upper) < order.indexOf(lower));
+    }
+  // Knees only fold backward and elbows only fold forward.
+  for (let time = 0; time < 1200; time += 40) {
+    const angles = body.pose(time, true, false);
+    for (const end of ["L", "R"]) {
+      assert(angles["shin" + end].turn[0] >= 0);
+      assert(angles["fore" + end].turn[0] < 0);
+    }
+  }
+});
 test("the chest emblem stays in front of the belly on every body shape", () => {
   const front = (data) => {
     let z = -Infinity;

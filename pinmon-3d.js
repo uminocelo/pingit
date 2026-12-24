@@ -93,7 +93,8 @@ const pinmonBody = (() => {
       c,
     );
   }
-  // A limb, ribbon or blade along a path. Flat squeezes one direction.
+  // A limb, ribbon or blade along a path. Flat squeezes one direction, and
+  // may change along the path.
   function tube(out, path, radius, color, flat = 1, side = [1, 0, 0], n = 10) {
     const frame = (v) => {
       const t = unit(
@@ -108,7 +109,11 @@ const pinmonBody = (() => {
         const a = u * Math.PI * 2,
           [b, c] = frame(v),
           r = radius(v);
-        return add(add(path(v), b, Math.cos(a) * r), c, Math.sin(a) * r * flat);
+        return add(
+          add(path(v), b, Math.cos(a) * r),
+          c,
+          Math.sin(a) * r * (flat.call ? flat(v) : flat),
+        );
       },
       12,
       n,
@@ -195,7 +200,7 @@ const pinmonBody = (() => {
     const lean = side * 0.05;
     const forms = {
       pointed: {
-        path: (t) => [lean * t * 1.5, t * 0.32, -0.02 * t],
+        path: (t) => [lean * t * 1.5, t * 0.34, -0.07 * t * t],
         width: (t) => 0.125 * (1 - t) ** 0.85,
       },
       rounded: {
@@ -221,7 +226,9 @@ const pinmonBody = (() => {
       },
     };
     const { path, width } = forms[kind] ?? forms.pointed;
-    tube(solid, path, width, coat, 0.5, [1, 0, 0], 14);
+    // Thick where it grows out of the head, and thin at the tip.
+    const depth = (t) => 0.46 + 0.5 * (1 - t) ** 2.5;
+    tube(solid, path, width, coat, depth, [1, 0, 0], 16);
     if (kind === "tufted")
       for (const [i, h] of [
         [-1, 0.13],
@@ -248,7 +255,11 @@ const pinmonBody = (() => {
             0.62 *
             Math.sin(Math.PI * (0.25 + v * 0.75)) ** 0.5,
           w = width(t);
-        return add(path(t), [x * w, 0, Math.sqrt(1 - x * x) * w * 0.5 + 0.007]);
+        return add(path(t), [
+          x * w,
+          0,
+          Math.sqrt(1 - x * x) * w * depth(t) + 0.007,
+        ]);
       },
       10,
       8,
@@ -265,6 +276,7 @@ const pinmonBody = (() => {
     const pattern = Number.isFinite(g.pattern) ? g.pattern : 0;
     const coat = ["#4bded6", "#29dabd", "#24cfcb", "#40d3eb", "#67e9dc"][stage];
     const rim = stage === 4 ? gold : "#aeffff";
+    const pale = tint(coat, "#ffffff", 0.45);
     const wide = g.silhouette === "broad" ? 1.16 : 1;
     const pear = g.silhouette === "pear" ? 0.42 : 0.06;
     const long = g.silhouette === "tall" ? 0.045 : 0;
@@ -371,68 +383,121 @@ const pinmonBody = (() => {
       ["earL", -1],
       ["earR", 1],
     ]) {
-      const at = part(name, [side * 0.175 * wide, skull[1] * 0.8, 0], "head");
+      const at = part(
+        name,
+        [side * 0.165 * wide, skull[1] * 0.72, -0.01],
+        "head",
+      );
       Object.assign(at, ear(g.ears, side, coat, accent));
     }
 
-    // Boots: a dark cuff and a foot that points forward.
-    for (const [name, side] of [
-      ["legL", -1],
-      ["legR", 1],
+    // Legs: a round thigh, a knee, and a dark boot cuff over a foot with toes.
+    for (const [end, side] of [
+      ["L", -1],
+      ["R", 1],
     ]) {
-      const leg = part(name, [side * 0.105 * wide * full, 0.17, 0]);
-      tube(
+      const leg = part("leg" + end, [side * 0.108 * wide * full, 0.18, 0]);
+      blob(
         leg.solid,
-        (t) => [0, 0.03 - t * 0.13, 0],
-        (t) => 0.072 + t * 0.008,
+        [side * 0.004, 0, 0.012],
+        [0.088, 0.08, 0.098],
+        coat,
+        2.2,
+        0,
+        16,
+      );
+      const shin = part("shin" + end, [0, -0.06, 0.008], "leg" + end);
+      tube(
+        shin.solid,
+        (t) => [0, 0.02 - t * 0.06, 0],
+        (t) => 0.066 + t * 0.012,
         shade,
         1,
         [1, 0, 0],
         4,
       );
       blob(
-        leg.solid,
-        [0, -0.112, 0.03],
-        [0.086, 0.058, 0.118],
+        shin.solid,
+        [0, -0.068, 0.026],
+        [0.08, 0.052, 0.105],
         coat,
         2.5,
-        0.12,
+        0.14,
         16,
       );
+      for (const i of [-1, 0, 1])
+        blob(
+          shin.solid,
+          [i * 0.049, -0.083, 0.115 - Math.abs(i) * 0.014],
+          [0.03, 0.031, 0.036],
+          pale,
+          2.2,
+          0,
+          10,
+        );
     }
 
-    // Arms end in round paws. Gauntlets arrive at stage 2, pads at stage 3.
-    for (const [name, side] of [
-      ["armL", -1],
-      ["armR", 1],
+    // Arms: an upper arm, an elbow, and a paw with three fingers and a thumb.
+    // Gauntlets arrive at stage 2 and shoulder pads at stage 3.
+    for (const [end, side] of [
+      ["L", -1],
+      ["R", 1],
     ]) {
-      const arm = part(name, [side * 0.185 * wide, neck - 0.075, 0.01]);
-      const reach = (t) => [side * (0.02 + t * 0.065), -t * 0.15, t * 0.025];
-      tube(arm.solid, reach, () => 0.05, coat, 1, [0, 0, 1], 5);
-      blob(arm.solid, reach(0), [0.05, 0.05, 0.05], coat, 2, 0, 12);
-      blob(
+      const arm = part("arm" + end, [side * 0.178 * wide, neck - 0.07, 0.005]);
+      const elbow = [side * 0.052, -0.08, -0.006];
+      blob(arm.solid, [0, 0, 0], [0.058, 0.056, 0.06], coat, 2, 0, 14);
+      tube(
         arm.solid,
-        reach(1.1),
-        [0.06, 0.06, 0.062],
-        stage >= 2 ? tint(coat, "#ffffff", 0.3) : coat,
+        (t) => scale(elbow, t),
+        (t) => 0.054 - t * 0.008,
+        coat,
+        1,
+        [0, 0, 1],
+        5,
+      );
+      const fore = part("fore" + end, elbow, "arm" + end);
+      const reach = (t) => [side * t * 0.026, -t * 0.074, t * 0.032];
+      blob(fore.solid, [0, 0, 0], [0.046, 0.046, 0.046], coat, 2, 0, 12);
+      tube(fore.solid, reach, (t) => 0.046 + t * 0.005, coat, 1, [0, 0, 1], 5);
+      const palm = add(reach(1), [side * 0.006, -0.022, 0.008]);
+      blob(fore.solid, palm, [0.05, 0.05, 0.056], coat, 2.2, 0, 14);
+      for (const i of [-1, 0, 1])
+        blob(
+          fore.solid,
+          add(palm, [
+            side * 0.006,
+            -0.04 + Math.abs(i) * 0.005,
+            0.012 + i * 0.032,
+          ]),
+          [0.024, 0.028, 0.02],
+          pale,
+          2,
+          0,
+          10,
+        );
+      blob(
+        fore.solid,
+        add(palm, [-side * 0.03, -0.004, 0.046]),
+        [0.02, 0.026, 0.021],
+        pale,
         2,
         0,
-        14,
+        10,
       );
       if (stage >= 2) {
         tube(
-          arm.solid,
-          (t) => reach(0.4 + t * 0.45),
-          (t) => 0.063 + t * 0.012,
+          fore.solid,
+          (t) => reach(0.1 + t * 0.68),
+          (t) => 0.056 + t * 0.012,
           stage >= 3 ? "#7173ba" : shade,
           1,
           [0, 0, 1],
           3,
         );
         ring(
-          arm.solid,
-          reach(0.88),
-          [0.068, 0.068],
+          fore.solid,
+          reach(0.8),
+          [0.062, 0.062],
           0.013,
           stage >= 3 ? rim : trail,
           16,
@@ -441,8 +506,8 @@ const pinmonBody = (() => {
       if (stage >= 3) {
         blob(
           arm.solid,
-          [side * 0.045, 0.03, 0],
-          [0.098, 0.066, 0.105],
+          [side * 0.03, 0.025, 0],
+          [0.095, 0.066, 0.102],
           "#8e8fe1",
           2.4,
           0.15,
@@ -450,8 +515,8 @@ const pinmonBody = (() => {
         );
         ring(
           arm.solid,
-          [side * 0.045, -0.005, 0],
-          [0.098, 0.105],
+          [side * 0.03, -0.01, 0],
+          [0.095, 0.102],
           0.014,
           rim,
           20,
@@ -460,11 +525,17 @@ const pinmonBody = (() => {
     }
 
     // The tail curls up. Its accent is a tip or rings, by pattern.
-    const tail = part("tail", [0, 0.2, -waist[2] * (1 + pear * 0.4) + 0.03]);
+    const tail = part("tail", [0, 0.2, -waist[2] * (1 + pear * 0.4) + 0.09]);
     tube(
       tail.solid,
-      (t) => [0, 0.02 + 0.25 * t ** 1.8, -0.21 * Math.sin(t * 2.1)],
-      (t) => (0.042 + 0.03 * Math.sin(t * Math.PI * 0.8)) * (1 - t ** 6) ** 0.5,
+      (t) => [
+        0,
+        0.02 + 0.25 * t ** 1.8,
+        -0.21 * Math.sin(t * 2.1) - 0.06 * Math.min(1, t * 3),
+      ],
+      (t) =>
+        (0.05 + 0.024 * Math.sin(t * Math.PI * 0.8) + 0.02 * (1 - t) ** 4) *
+        (1 - t ** 6) ** 0.5,
       pattern % 2
         ? (t) => (t > 0.72 ? accent : coat)
         : (t) => (Math.floor(t * 7) % 2 && t > 0.4 ? accent : coat),
@@ -512,6 +583,7 @@ const pinmonBody = (() => {
         ["finR", 1],
       ]) {
         const fin = part(name, [side * 0.1, neck - 0.09, -0.15]);
+        blob(fin.solid, [0, -0.05, 0], [0.05, 0.085, 0.045], shade, 2, 0, 12);
         for (let i = 0; i < 3; i++)
           tube(
             fin.solid,
@@ -584,8 +656,13 @@ const pinmonBody = (() => {
         head: { turn: [-0.03 + s(w * 2) * 0.03, 0, -swing * 0.04] },
         legL: { turn: [swing * 0.75, 0, 0] },
         legR: { turn: [-swing * 0.75, 0, 0] },
+        // A knee folds while its leg swings forward, so the foot clears.
+        shinL: { turn: [Math.max(0, -Math.cos(w)) * 1.1, 0, 0] },
+        shinR: { turn: [Math.max(0, Math.cos(w)) * 1.1, 0, 0] },
         armL: { turn: [-swing * 0.8, 0, -0.12] },
         armR: { turn: [swing * 0.8, 0, 0.12] },
+        foreL: { turn: [-0.75 - swing * 0.3, 0, 0] },
+        foreR: { turn: [-0.75 + swing * 0.3, 0, 0] },
         earL: { turn: [-0.16 + s(w * 2 - 0.7) * 0.1, 0, 0.04] },
         earR: { turn: [-0.16 + s(w * 2 - 0.7) * 0.1, 0, -0.04] },
         tail: { turn: [0, swing * 0.4, 0] },
@@ -609,6 +686,8 @@ const pinmonBody = (() => {
       earR: { turn: [0, 0, s(t * 1.2) * 0.03] },
       armL: { turn: [0, 0, -0.08 - breath * 0.03] },
       armR: { turn: [0, 0, 0.08 + breath * 0.03] },
+      foreL: { turn: [-0.22 - breath * 0.04, 0, 0] },
+      foreR: { turn: [-0.22 - breath * 0.04, 0, 0] },
       tail: { turn: [0, s(t * 2) * 0.35, 0] },
       ribbonL: { turn: [-0.5 + s(t * 1.7) * 0.06, s(t * 1.3) * 0.1, 0] },
       ribbonR: {
