@@ -4,17 +4,27 @@ const evolution = q("#evolution");
 const forms = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
 const avatar = q("#avatar");
 const still = () => reduced.matches || home.classList.contains("static");
+// A new player has an egg until the first sync tells what is inside. Without
+// a data token there is no sync to wait for.
+const isEgg = () =>
+  !!snapshot?.verified &&
+  !!snapshot.origin?.hatched &&
+  !snapshot.earned &&
+  snapshot.state !== "unavailable";
+const eggGenes = () => pinmonGenes.create(snapshot.origin);
 const poseArt = (stage, pose, view) =>
-  pinmonPicture.of(stage, snapshot, pose, view);
+  isEgg()
+    ? pinmonPicture.egg(eggGenes())
+    : pinmonPicture.of(stage, snapshot, pose, view);
 let currentStage = 0,
-  headerKey = "";
+  header = "";
 function updateAvatar(stage) {
-  const key = JSON.stringify([stage, snapshot?.genetics, snapshot?.origin]);
-  if (key === headerKey) return;
-  headerKey = key;
   currentStage = stage;
-  avatar.innerHTML = poseArt(stage);
-  mascot.src = "data:image/svg+xml," + encodeURIComponent(poseArt(stage));
+  const art = poseArt(stage);
+  if (art === header) return;
+  header = art;
+  avatar.innerHTML = art;
+  mascot.src = "data:image/svg+xml," + encodeURIComponent(art);
 }
 
 let checking = false,
@@ -24,6 +34,7 @@ function canReveal() {
     active &&
     !journal.open &&
     !world.open &&
+    !hatchery.open &&
     !publication.open &&
     !removal.open &&
     !badges.open &&
@@ -39,12 +50,11 @@ function checkReveal() {
   if (!stage || !account?.verified || !forms.includes(stage)) return;
   updateAvatar(forms.indexOf(stage));
   if (
-    checking ||
-    !canReveal() ||
     acknowledged === stage ||
     !snapshot.history.some((row) => row.revealedAt === null)
   )
-    return;
+    return checkEgg();
+  if (checking || !canReveal()) return;
   checking = true;
   const run = async () => {
     if (!canReveal()) return;
@@ -58,7 +68,10 @@ function checkReveal() {
     const index = forms.indexOf(target);
     if (index < 0) return;
     const start = Math.max(0, forms.indexOf(pending[0].stage) - 1);
-    const completed = await present(start, index, data.earned);
+    const completed = await present(start, index, data.earned, {
+      // The first form of a new player comes out of the egg.
+      egg: !!snapshot.origin?.hatched && pending[0].stage === forms[0],
+    });
     if (!completed) return;
     const saved = await fetch(
       "/api/pinmon/reveal?stage=" + encodeURIComponent(target),
@@ -78,10 +91,11 @@ function checkReveal() {
     })
     .finally(() => {
       checking = false;
+      checkEgg();
     });
 }
 
-function present(start, end, earned, preview = false) {
+function present(start, end, earned, { preview = false, egg = false } = {}) {
   const emblem = q("#evolution .emblem"),
     rank = q("#evolution .rank"),
     title = q("#form-name");
@@ -125,6 +139,28 @@ function present(start, end, earned, preview = false) {
         index === start ? 900 : 680,
       );
   }
+  // The egg rocks, cracks three times and opens.
+  function crack(step) {
+    emblem.innerHTML = pinmonPicture.egg(eggGenes(), step);
+    delete emblem.dataset.stage;
+    rank.textContent = "PINMON   /   EGG";
+    title.textContent = "Your egg";
+    description.textContent = step
+      ? "It is hatching…"
+      : "Something moves inside…";
+    action.textContent = "Skip";
+    emblem.querySelector("svg").animate(
+      [0, -1, 1, -1, 1, 0].map((side) => ({
+        transform: `rotate(${side * (4 + step * 3)}deg)`,
+      })),
+      { duration: 520, easing: "ease-in-out" },
+    );
+    emblem.querySelector("svg").style.transformOrigin = "50% 85%";
+    timer = setTimeout(
+      () => (step < 3 ? crack(step + 1) : draw(start)),
+      step ? 720 : 1100,
+    );
+  }
   action.onclick = () => {
     if (action.textContent === "Skip") {
       clearTimeout(timer);
@@ -133,7 +169,8 @@ function present(start, end, earned, preview = false) {
   };
   evolution.returnValue = "";
   evolution.showModal();
-  draw(still() ? end : start);
+  if (egg && !still()) crack(0);
+  else draw(still() ? end : start);
   return new Promise((resolve) =>
     evolution.addEventListener(
       "close",
@@ -191,9 +228,11 @@ function animateForm(emblem, stage, jump, dialog = evolution) {
   };
 }
 avatar.onclick = () =>
-  present(
-    currentStage,
-    currentStage,
-    snapshot?.earned ?? snapshot?.carried,
-    true,
-  );
+  isEgg()
+    ? openEgg()
+    : present(
+        currentStage,
+        currentStage,
+        snapshot?.earned ?? snapshot?.carried,
+        { preview: true },
+      );

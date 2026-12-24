@@ -115,7 +115,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 11 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 12 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -130,8 +130,9 @@ sign-in. Existing previews start a full period at the upgrade.
 Version 8 adds language bytes per public repository, described below.
 Version 9 adds this server's Memory Card key. Version 10 adds online saves.
 Version 11 adds origins: the first login, a random seed and the learned
-elements of each verified player, for the generated pinmons still in
-development. Players from before get the time of their first sync.
+elements of each verified player, which generated pinmons are drawn from.
+Players from before get the time of their first sync. Version 12 adds whether
+each of them kept the first pinmon or hatched a new one.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new stages once and complete the queued job atomically.
@@ -142,6 +143,9 @@ Run `node --test storage.test.mjs` to exercise migration and crash recovery.
 ## Pinmon API
 
 - `GET /api/pinmon` reads the active session's profile without contacting GitHub.
+- `POST /api/pinmon/hatch?choice=keep` or `choice=hatch` answers the egg. It
+  needs a same-origin verified session and its profile in `X-Pingit-Profile`.
+  Hatching is final, so a later `keep` returns 409.
 - `POST /api/pinmon/refresh` has no request body. The request origin must match
   APP_URL. A 202 response means a refresh is queued, running or waiting to retry.
   Poll GET for completion. A 200 response means no job was queued, for example
@@ -158,7 +162,8 @@ traits are null and languages is empty.
 Verified profiles also receive `earned` (highest total, stage, nextStage and
 remaining XP) and `unlocks` (reward and unlockedAt). At Specialist, nextStage
 is null and remaining is zero. `origin` holds the GitHub ID, first login, seed
-and elements that the generated pinmon will be drawn from. It is private to
+and elements that the generated pinmon is drawn from, `hatched`, and `asked`,
+which is false while a player from before has not chosen. It is private to
 the session and never appears on a public profile. A nickname can only refresh
 its own preview. It always has null earned progress and an empty unlock list.
 
@@ -214,12 +219,14 @@ Opening either game directly uses the original sprite and standalone storage.
 size, so it needs no WebGL and also runs in the server for public cards.
 The menus turn pinmon a little to the side, and the flat games ask for the
 `front` view. `pinmonPicture.of` chooses between both renderers. It uses the new one only
-when `origin.hatched` is set, which the server does not send yet.
+when `origin.hatched` is set. Until the first sync of a new player, `poseArt`
+shows an egg in the colors of the pinmon inside.
 
 For browser checks, install the version of Playwright pinned in
 `.github/workflows/validate.yml` (`npm install --no-save --no-package-lock
 playwright@1.65.1`, then `npx playwright install --only-shell chromium`).
-Run `node games.browser.mjs controller` for the gamepad journey (port 18758),
+Run `node games.browser.mjs hatch` for the egg (port 18760),
+`node games.browser.mjs controller` for the gamepad journey (port 18758),
 `node games.browser.mjs online` for online saves in two browsers (port 18759)
 and `node games.browser.mjs` to
 check both games, save copying, session changes and logout using synthetic

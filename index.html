@@ -118,9 +118,9 @@
     <h2 id="removal-title">Delete account</h2>
     <p>
       This permanently deletes the Pingit account for
-      <strong id="removal-owner"></strong>: earned XP and stages, badges,
-      postcards, online save, sign-ins and any public profile. It cannot be
-      undone. Your GitHub account is not affected.
+      <strong id="removal-owner"></strong>: earned XP and stages, your hatched
+      pinmon, badges, postcards, online save, sign-ins and any public profile.
+      It cannot be undone. Your GitHub account is not affected.
     </p>
     <label
       ><input id="removal-local" type="checkbox" /> Also delete this browser’s
@@ -149,6 +149,17 @@
     </div>
     <p id="gallery-status" role="status"></p>
     <div id="gallery-cards"></div>
+  </dialog>
+  <dialog id="hatchery" aria-labelledby="hatch-title">
+    <h2 id="hatch-title"></h2>
+    <div class="nest" aria-hidden="true">
+      <div id="hatch-mine"></div>
+      <div id="hatch-egg"></div>
+    </div>
+    <p id="hatch-text"></p>
+    <button id="hatch-keep" autofocus></button>
+    <button id="hatch-new"></button>
+    <p id="hatch-status" role="status"></p>
   </dialog>
   <dialog id="memory" aria-labelledby="memory-title">
     <div class="badge-head">
@@ -186,6 +197,7 @@
   <script src="menu.js"></script>
   <script src="sprite.js"></script>
   <script src="reveal.js"></script>
+  <script src="hatch.js"></script>
   <script src="journal.js"></script>
   <script src="planet.js"></script>
   <script src="pinmon-3d.js"></script>

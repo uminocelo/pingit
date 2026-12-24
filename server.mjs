@@ -6,7 +6,8 @@ import {
   deleteProfile,
   onlineSaves,
   purgeNicknames,
-  rememberOrigin,
+  chooseBody,
+  welcomePlayer,
   retainNickname,
 } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
@@ -81,7 +82,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js planet.js pinmon-3d.js pinmon-genes.js pinmon-creature.js pinmon-picture.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js reveal.js hatch.js journal.js planet.js pinmon-3d.js pinmon-genes.js pinmon-creature.js pinmon-picture.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
@@ -181,7 +182,7 @@ export function createPingitServer() {
           db.prepare(
             "INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET login=excluded.login",
           ).run(profile, data.user.login);
-          if (data.user.id) rememberOrigin(db, profile);
+          if (data.user.id) welcomePlayer(db, profile);
           else retainNickname(db, profile);
         }
         db.prepare("INSERT INTO sessions VALUES(?,?,?,?,?)").run(
@@ -332,6 +333,17 @@ export function createPingitServer() {
             ? 204
             : 400,
         );
+      }
+      if (path === "/api/pinmon/hatch") {
+        if (!valid || !session.user) return send(401);
+        if (req.method !== "POST") return send(405);
+        if (req.headers.origin !== origin || !session.user.verified)
+          return send(403);
+        if (req.headers["x-pingit-profile"] !== session.profile)
+          return send(409);
+        const choice = url.searchParams.get("choice");
+        if (!["keep", "hatch"].includes(choice)) return send(400);
+        return send(chooseBody(db, session.profile, choice) ? 204 : 409);
       }
       if (path === "/api/atlas/postcard") {
         if (!valid || !session.user) return send(401);

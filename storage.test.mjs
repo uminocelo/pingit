@@ -8,6 +8,8 @@ import { join } from "node:path";
 import {
   migrate,
   onlineSaves,
+  chooseBody,
+  welcomePlayer,
   readOrigin,
   rememberOrigin,
   saveSnapshot,
@@ -286,6 +288,34 @@ test("the upgrade gives existing players an origin from their first sync", (t) =
   const saved = readOrigin(db, id);
   migrate(db);
   assert.deepEqual(readOrigin(db, id), saved);
+});
+
+test("only a new player starts with an egg, and nothing undoes a hatched one", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  legacy(db);
+  migrate(db);
+  const state = (profile) => {
+    const { hatched, asked } = readOrigin(db, profile);
+    return [hatched, asked];
+  };
+  // Signing in again does not hatch the pinmon of a player from before.
+  assert.deepEqual(state(id), [false, false]);
+  welcomePlayer(db, id);
+  assert.deepEqual(state(id), [false, false]);
+  const { seed } = readOrigin(db, id);
+  assert(chooseBody(db, id, "keep"));
+  assert.deepEqual(state(id), [false, true]);
+  assert(chooseBody(db, id, "hatch"));
+  assert(chooseBody(db, id, "hatch"));
+  assert(!chooseBody(db, id, "keep"));
+  assert.deepEqual(state(id), [true, true]);
+  assert.equal(readOrigin(db, id).seed, seed);
+  db.exec("INSERT INTO profiles VALUES('github:9','new')");
+  assert(!chooseBody(db, "github:9", "hatch"));
+  welcomePlayer(db, "github:9");
+  assert.deepEqual(state("github:9"), [true, true]);
+  assert(!chooseBody(db, nick, "hatch"));
 });
 
 test("elements are learned at each sync, fit the earned stage and stay", (t) => {

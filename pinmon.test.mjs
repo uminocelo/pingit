@@ -142,4 +142,30 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   await seen("77", "Specialist");
   assert((await read("77")).history.every((row) => row.revealedAt));
   assert.deepEqual((await read("alice")).history, []);
+
+  const hatch = (key, choice, source = origin, profile = verified) =>
+    fetch(base + "/hatch?choice=" + choice, {
+      method: "POST",
+      headers: {
+        cookie: "pingo_sid=" + key,
+        origin: source,
+        "X-Pingit-Profile": profile,
+      },
+    }).then(({ status }) => status);
+  const born = (await read("77")).origin;
+  assert.deepEqual([born.hatched, born.asked], [false, false]);
+  assert.equal(await hatch("", "hatch"), 401);
+  assert.equal(await hatch("alice", "hatch"), 403);
+  assert.equal(await hatch("77", "hatch", "https://example.com"), 403);
+  assert.equal(await hatch("77", "hatch", origin, "github:1"), 409);
+  assert.equal(await hatch("77", "eat"), 400);
+  assert.equal((await call("77", "/hatch?choice=hatch")).status, 405);
+  assert.deepEqual((await read("77")).origin, born);
+  assert.equal(await hatch("77", "keep"), 204);
+  assert.equal((await read("77")).origin.hatched, false);
+  assert.equal(await hatch("77", "hatch"), 204);
+  assert.equal(await hatch("77", "keep"), 409);
+  const after = await read("77");
+  assert.deepEqual(after.origin, { ...born, hatched: true, asked: true });
+  assert.deepEqual(after.earned, final.earned);
 });

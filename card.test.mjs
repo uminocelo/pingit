@@ -37,6 +37,7 @@ const look = {
     seed: "Ab_-9",
     elements: ["fire", "water"],
     polyglot: true,
+    hatched: true,
   },
 };
 const text = (change = {}) =>
@@ -131,6 +132,13 @@ test("a card carries the evolved form with checked artwork values", () => {
   // Cards saved before generated pinmons have no origin.
   const { origin, ...older } = look;
   assert.equal(card.make({ ...save, look: older }, now).look.origin, null);
+  // Cards saved before hatching show the first pinmon.
+  const { hatched, ...unhatched } = origin;
+  const before = card.make(
+    { ...save, look: { ...look, origin: unhatched } },
+    now,
+  );
+  assert.equal(before.look.origin.hatched, false);
   const { genetics } = look;
   for (const change of [
     { origin: "x" },
@@ -140,6 +148,7 @@ test("a card carries the evolved form with checked artwork values", () => {
     { origin: { ...origin, elements: ["fire", "fire"] } },
     { origin: { ...origin, elements: ["metal"] } },
     { origin: { ...origin, polyglot: 1 } },
+    { origin: { ...origin, hatched: "yes" } },
     { stage: "Wizard" },
     { total: -1 },
     { genetics: null },

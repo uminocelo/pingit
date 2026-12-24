@@ -53,10 +53,34 @@ function awardBadges(db, profile, data, synced) {
 // What a generated pinmon comes from. The first login and the seed are written
 // once and never change. Elements are only ever added.
 export function rememberOrigin(db, profile, now = Date.now()) {
-  if (!/^github:[1-9][0-9]*$/.test(profile)) return;
-  db.prepare(
-    "INSERT INTO origins VALUES(?,?,?,'[]') ON CONFLICT(profile) DO NOTHING",
-  ).run(profile, now, randomBytes(12).toString("base64url"));
+  if (!/^github:[1-9][0-9]*$/.test(profile)) return false;
+  // The upgrades use this too, so it names only the first columns.
+  return !!db
+    .prepare(
+      `INSERT INTO origins(profile,first_login,seed,elements)
+ VALUES(?,?,?,'[]') ON CONFLICT(profile) DO NOTHING`,
+    )
+    .run(profile, now, randomBytes(12).toString("base64url")).changes;
+}
+// A player is new when signing in creates the origin, and starts with an egg.
+export function welcomePlayer(db, profile, now = Date.now()) {
+  if (rememberOrigin(db, profile, now)) chooseBody(db, profile, "hatch");
+}
+// Players with a first pinmon may keep it, and still hatch later. Nothing
+// undoes a hatched egg. Returns whether the choice is now in place.
+export function chooseBody(db, profile, choice) {
+  if (choice === "hatch")
+    return !!db
+      .prepare("UPDATE origins SET choice='hatched' WHERE profile=?")
+      .run(profile).changes;
+  return (
+    choice === "keep" &&
+    !!db
+      .prepare(
+        "UPDATE origins SET choice='kept' WHERE profile=? AND choice IS NOT 'hatched'",
+      )
+      .run(profile).changes
+  );
 }
 export function readOrigin(db, profile) {
   const row = db.prepare("SELECT * FROM origins WHERE profile=?").get(profile);
@@ -66,6 +90,8 @@ export function readOrigin(db, profile) {
         firstLogin: row.first_login,
         seed: row.seed,
         elements: JSON.parse(row.elements),
+        hatched: row.choice === "hatched",
+        asked: row.choice !== null,
       }
     : null;
 }
@@ -227,6 +253,11 @@ const migrations = [
       .all())
       rememberOrigin(db, id, created ?? Date.now());
   },
+  // Players from before are asked whether to keep their first pinmon.
+  (db) =>
+    db.exec(
+      "ALTER TABLE origins ADD COLUMN choice TEXT CHECK(choice IN ('kept','hatched'))",
+    ),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {

@@ -58,6 +58,7 @@ function shareAppearance() {
   const game = document.querySelector("iframe")?.contentWindow;
   if (!game?.pingitProfile) return;
   if (game.pingitProfile.saveKey !== account.saveKey) return clearSession();
+  if (!snapshot) return;
   // Render in the hub. The games only need the artwork and its foot anchor.
   // They are flat, so they see pinmon from the front.
   const svg = poseArt(currentStage, "idle", "front").replace(
@@ -104,6 +105,7 @@ function route() {
   if (badges.open) badges.close();
   if (gallery.open) gallery.close();
   if (memory.open) memory.close();
+  if (hatchery.open) hatchery.close();
   if (world.open) world.close();
   if (journal.open) journal.close();
   if (evolution.open) evolution.close("defer");
@@ -295,6 +297,7 @@ async function loadSync(action = "status") {
   } catch {
     if (current !== syncRequest) return;
     snapshot = { ...snapshot, state: "offline", stale: true };
+    updateAvatar(currentStage);
   }
   showSync();
   const poll =
@@ -310,4 +313,3 @@ async function loadSync(action = "status") {
     unlock > 0 ? Math.min(delay, unlock + 100) : delay,
   );
 }
-updateAvatar(0);

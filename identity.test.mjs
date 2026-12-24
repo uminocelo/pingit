@@ -88,6 +88,9 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
     (await (await get("/api/pinmon", sid)).json()).origin;
   const born = await originOf(verified);
   assert.equal(born.id, 123);
+  // A new player starts with an egg, and has nothing to choose.
+  assert.equal(born.hatched, true);
+  assert.equal(born.asked, true);
   assert(born.firstLogin >= before && born.firstLogin <= Date.now());
   assert.equal((await get("/api/evolution")).status, 401);
   assert.equal((await get("/api/evolution/refresh", verified)).status, 405);
@@ -241,7 +244,8 @@ test("GitHub ownership survives rename and restart, isolated from nickname sessi
   db.close();
   const mine = await cards("seal", forged, verified, "github:123");
   const lent = await (await cards("open", await mine.text())).json();
-  assert.deepEqual(lent.look.origin, { ...born, elements: ["water"] });
+  const { asked, ...lentOrigin } = { ...born, elements: ["water"] };
+  assert.deepEqual(lent.look.origin, lentOrigin);
   const passed = await cards("seal", JSON.stringify(lent));
   const again = await (await cards("open", await passed.text())).json();
   assert.deepEqual(again.look, lent.look);

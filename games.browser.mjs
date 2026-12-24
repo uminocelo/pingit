@@ -3,14 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { migrate, saveSnapshot } from "./storage.mjs";
+import { migrate, saveSnapshot, welcomePlayer } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-// Pass "controller" for the gamepad journey or "online" for online saves. Each journey has its own port
+// Pass "controller" for the gamepad journey or "online" for online saves, "hatch" for the egg. Each journey has its own port
 // and database, so both can run at the same time.
 const journey = process.argv[2] ?? "main";
-const port = { main: 18757, controller: 18758, online: 18759 }[journey];
+const port = { main: 18757, controller: 18758, online: 18759, hatch: 18760 }[
+  journey
+];
 assert.ok(port);
 const origin = "http://127.0.0.1:" + port;
 const directory = mkdtempSync(join(tmpdir(), "test-evo-"));
@@ -81,6 +83,10 @@ function seed(i, total) {
     },
     Date.now(),
   );
+  // Only the hatching journey wants the question.
+  db.prepare(
+    "UPDATE origins SET choice='kept' WHERE profile=? AND choice IS NULL",
+  ).run(key);
 }
 const server = (await import("./server.mjs"))
   .createPingitServer()
@@ -340,7 +346,111 @@ try {
     await onlineJourney();
     assert.deepEqual(errors, []);
     console.log("Online save browser checks passed");
+  } else if (journey === "hatch") {
+    await hatchJourney();
+    assert.deepEqual(errors, []);
+    console.log("Hatching browser checks passed");
   } else await mainJourney();
+  async function hatchJourney() {
+    seed(1, 600);
+    db.exec("UPDATE stage_history SET revealed_at=earned_at");
+    db.exec("UPDATE origins SET choice=NULL");
+    const choice = () =>
+      db.prepare("SELECT choice FROM origins WHERE profile='github:1'").get()
+        .choice;
+    const egg = (page) =>
+      page.evaluate(() => {
+        move(2 - category, 0);
+        move(0, 9);
+        openItem();
+      });
+    // A player from before is asked once, and may change a "keep".
+    let p = await open(1);
+    await p.locator("#hatchery[open]").waitFor();
+    const first = await p.evaluate(() => poseArt(currentStage));
+    assert.match(first, /viewBox="0 0 48 48"/);
+    await p.keyboard.press("Escape");
+    assert.equal(choice(), null);
+    await p.reload();
+    await p.locator("#hatch-keep").click();
+    await p.locator("#hatchery").waitFor({ state: "hidden" });
+    assert.equal(choice(), "kept");
+    await p.reload();
+    await p.waitForFunction(() => snapshot?.origin?.asked);
+    assert.equal(await p.evaluate(() => hatchery.open), false);
+    await egg(p);
+    await p.locator("#hatch-new").click();
+    assert.match(await p.locator("#hatch-title").innerText(), /for good/);
+    // Going back is the choice that has the focus.
+    await p.keyboard.press("Enter");
+    assert.match(await p.locator("#hatch-title").innerText(), /egg/);
+    assert.equal(choice(), "kept");
+    // A failed request changes nothing and can be repeated.
+    await p.locator("#hatch-new").click();
+    await p.route("**/api/pinmon/hatch*", (route) => route.abort(), {
+      times: 1,
+    });
+    await p.locator("#hatch-new").click();
+    await p.locator("#hatch-status").filter({ hasText: "Try again" }).waitFor();
+    assert.equal(choice(), "kept");
+    await p.locator("#hatch-new").click();
+    await p.locator("#evolution .rank", { hasText: "EGG" }).waitFor();
+    assert.equal(choice(), "hatched");
+    await p.locator("#evolution button", { hasText: "Continue" }).waitFor({
+      timeout: 9000,
+    });
+    const hatched = await p.evaluate(() => poseArt(currentStage));
+    assert.match(hatched, /viewBox="0 0 96 96"/);
+    await p.locator("#evolution button").click();
+    // It stays after a reload, and there is no second egg.
+    await p.reload();
+    await p.waitForFunction(() => snapshot?.origin?.hatched);
+    assert.equal(await p.evaluate(() => poseArt(currentStage)), hatched);
+    await egg(p);
+    await p.locator("main dialog p", { hasText: "only one" }).waitFor();
+    assert.equal(await p.evaluate(() => hatchery.open), false);
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => openJournal());
+    await p.locator("#views button").nth(2).click();
+    assert.match(await p.locator("#report").innerText(), /hatched as an? /);
+    await p.context().close();
+
+    // A new player sees an egg until the first sync, then it hatches.
+    seed(2, null);
+    welcomePlayer(db, "github:2");
+    p = await open(2, "", {}, () => {
+      const real = window.fetch;
+      // This server has no data token, so it cannot say that a sync waits.
+      window.fetch = async (...args) => {
+        const response = await real(...args);
+        if (args[0] !== "/api/pinmon") return response;
+        return Response.json({ ...(await response.json()), state: "queued" });
+      };
+    });
+    await p.waitForFunction(() => snapshot && isEgg());
+    const shell = await p.evaluate(() => poseArt(currentStage));
+    assert.equal(await p.evaluate(() => pinmonPicture.egg(eggGenes())), shell);
+    seed(2, 600);
+    await p.locator("#evolution .rank", { hasText: "EGG" }).waitFor();
+    await p.locator("#evolution button", { hasText: "Continue" }).waitFor({
+      timeout: 12000,
+    });
+    assert.equal(await p.locator("#form-name").innerText(), "Junior");
+    await p.locator("#evolution button").click();
+    assert.notEqual(await p.evaluate(() => poseArt(currentStage)), shell);
+    assert.equal(await p.evaluate(() => hatchery.open), false);
+    // A nickname has no egg.
+    db.exec("INSERT INTO profiles VALUES('nickname:ana','ana')");
+    db.prepare("INSERT INTO sessions(hash,profile,expires) VALUES(?,?,?)").run(
+      createHash("sha256").update("3").digest("hex"),
+      "nickname:ana",
+      Date.now() + 100000,
+    );
+    const guest = await open(3);
+    await guest.waitForFunction(() => snapshot);
+    await egg(guest);
+    await guest.locator("main dialog p", { hasText: "Sign in" }).waitFor();
+  }
   // One GitHub account in two browsers.
   async function onlineJourney() {
     seed(7, 600);

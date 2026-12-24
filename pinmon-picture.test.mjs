@@ -91,6 +91,21 @@ test("only a hatched player leaves the first pinmon", () => {
   assert.notEqual(picture.of(1, hatched, "land"), picture.of(1, hatched));
 });
 
+test("an egg has the colors of its pinmon, stands on the ground and cracks", () => {
+  const body = genes.create(player(3));
+  const eggs = [0, 1, 2, 3].map((cracks) => picture.egg(body, cracks));
+  assert.equal(new Set(eggs).size, 4);
+  assert.notEqual(eggs[0], picture.egg(genes.create(player(4))));
+  for (const svg of eggs) {
+    assert.match(
+      svg,
+      /^<svg [^<>]+>(<path fill="#[0-9a-f]{6}" d="[^"<>]+"\/>)+<\/svg>$/,
+    );
+    const rows = [...svg.matchAll(/M\d+ (\d+)h/g)].map(([, y]) => Number(y));
+    assert.equal(Math.max(...rows), picture.ground);
+  }
+});
+
 test("a public card shows a hatched pinmon and none of its origin", () => {
   const db = new DatabaseSync(":memory:");
   migrate(db);

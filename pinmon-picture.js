@@ -208,26 +208,26 @@ const pinmonPicture = (() => {
     if (made.size > 40) made.delete(made.keys().next().value);
     return picture;
   }
-  function trace(...args) {
-    const paths = new Map();
-    for (const [y, row] of draw(...args).entries())
+  const trace = (...args) => paths(draw(...args));
+  function paths(grid) {
+    const runs = new Map();
+    for (const [y, row] of grid.entries())
       for (let x = 0; x < size;) {
         const color = row[x];
         let end = x + 1;
         while (end < size && row[end] === color) end++;
         if (color)
-          paths.set(
+          runs.set(
             color,
-            (paths.get(color) ?? "") + `M${x} ${y}h${end - x}v1H${x}Z`,
+            (runs.get(color) ?? "") + `M${x} ${y}h${end - x}v1H${x}Z`,
           );
         x = end;
       }
     return (
       `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">` +
-      Array.from(
-        paths,
-        ([color, d]) => `<path fill="${color}" d="${d}"/>`,
-      ).join("") +
+      Array.from(runs, ([color, d]) => `<path fill="${color}" d="${d}"/>`).join(
+        "",
+      ) +
       "</svg>"
     );
   }
@@ -243,5 +243,56 @@ const pinmonPicture = (() => {
       ? svg(stage, genes, look.origin.elements, pose, view)
       : pinmonArt.svg(stage, look?.genetics, look?.traits, pose);
   }
-  return { draw, svg, body, of, size, ground };
+  // The egg wears the colors of the pinmon inside. Cracks go from 0 to 3.
+  function egg({ coat, second, accent }, cracks = 0) {
+    const grid = Array.from({ length: size }, () => Array(size).fill(null));
+    const rgb = (color) =>
+      [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+    const shell = rgb(coat).map((v) => v + (1 - v) * 0.55);
+    // Narrow at the top, and half as wide as it is tall below.
+    const tall = 58,
+      top = ground - tall;
+    const half = (y) => {
+      const t = (y + 0.5 - top) / tall;
+      return t <= 0 || t >= 1
+        ? 0
+        : 23 * Math.sqrt(4 * t * (1 - t)) * (0.76 + t * 0.34);
+    };
+    const spots = [
+      [38, 48, 5, second],
+      [57, 42, 4, accent],
+      [52, 63, 6, second],
+      [34, 67, 4, accent],
+      [62, 73, 4, second],
+      [46, 34, 3, accent],
+    ];
+    for (let y = top; y < ground; y++)
+      for (let x = 0; x < size; x++) {
+        const across = (x + 0.5 - size / 2) / (half(y) || 1);
+        if (Math.abs(across) >= 1) continue;
+        const spot = spots.find(
+          ([i, j, r]) => (x - i) ** 2 + (y - j) ** 2 < r * r,
+        );
+        const tone = 0.95 - (y - top) / tall - across * 0.35;
+        grid[y][x] = shade(spot ? rgb(spot[3]) : shell, tone + 0.15, false);
+      }
+    // A jagged line that grows from the middle to both sides.
+    const reach = [0, 9, 17, 30][cracks];
+    for (let i = -reach; i <= reach; i++) {
+      const y = 54 + Math.abs((((i % 8) + 8) % 8) - 4) * 2;
+      for (const j of cracks === 3 ? [0, 1, 2] : [0, 1])
+        if (grid[y + j]?.[48 + i])
+          grid[y + j][48 + i] = cracks === 3 && j === 1 ? "#fff6c9" : ink;
+    }
+    const body = grid.map((row) => row.map(Boolean));
+    for (let y = 1; y < size - 1; y++)
+      for (let x = 1; x < size - 1; x++)
+        if (
+          !body[y][x] &&
+          (body[y - 1][x] || body[y + 1][x] || body[y][x - 1] || body[y][x + 1])
+        )
+          grid[y][x] = ink;
+    return paths(grid);
+  }
+  return { draw, svg, egg, body, of, size, ground };
 })();

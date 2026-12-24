@@ -76,6 +76,36 @@ time {
   min-width: 44px;
   min-height: 44px;
 }
+#hatchery {
+  width: min(480px, 92vw);
+  padding: 26px 24px;
+  border-radius: 22px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 30%, #645fa3f5, #211b43fc 80%);
+}
+#hatchery::backdrop {
+  background: #12112f99;
+  backdrop-filter: blur(10px);
+}
+#hatchery .nest svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#hatchery button {
+  background: #ffffff24;
+}
+#hatchery .nest {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+#hatchery .nest div {
+  width: min(150px, 36vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #87ffeb33, transparent 69%);
+}
 #avatar svg {
   width: 44px;
   display: block;

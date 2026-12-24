@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
@@ -24,6 +25,23 @@ test("the ID, first login and seed each change the pinmon, and repeat it", () =>
     assert(!same(one, genes.create({ ...player(583231), ...change })));
   // A changed recipe would silently redraw every pinmon.
   assert.deepEqual({ ...one }, JSON.parse(read("./pinmon-genes.sample.json")));
+});
+// Players have these bodies now. If this fails, the recipe changed and their
+// pinmons would too. Keep the old recipe for them instead of updating this.
+test("no change redraws the pinmons that players already hatched", () => {
+  const all = [];
+  for (let id = 1; id <= 2000; id++)
+    all.push(
+      genes.create(
+        { id, firstLogin: 1767225600000 + id * 60000, seed: "s" + id },
+        {},
+        { polyglot: id % 2 === 0 },
+      ),
+    );
+  assert.equal(
+    createHash("sha256").update(JSON.stringify(all)).digest("hex"),
+    "a7ae77d44460715a6bbf899ece9544c28f8e70c9848502086309c354e0468345",
+  );
 });
 test("DNA comes from the first login and the seed, not the ID", () => {
   const dna = (change) => genes.create({ ...player(1), ...change }).dna;

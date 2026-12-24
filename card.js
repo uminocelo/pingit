@@ -59,15 +59,18 @@ const pingitCard = (() => {
   // What a generated pinmon is drawn from. Cards made before it have none.
   function readOrigin(origin) {
     const { id, firstLogin, seed, elements, polyglot } = origin;
+    // Cards made before hatching show the first pinmon.
+    const { hatched = false } = origin;
     if (
       !(Number.isSafeInteger(id) && id > 0) ||
       !(Number.isSafeInteger(firstLogin) && isTime(firstLogin)) ||
       !(typeof seed === "string" && /^[\w-]{1,40}$/.test(seed)) ||
       !listOf(elements, oneOf("earth", "fire", "water", "wind", "spirit"), 5) ||
-      typeof polyglot !== "boolean"
+      typeof polyglot !== "boolean" ||
+      typeof hatched !== "boolean"
     )
       throw Error("This card is damaged.");
-    return { id, firstLogin, seed, elements: [...elements], polyglot };
+    return { id, firstLogin, seed, elements: [...elements], polyglot, hatched };
   }
   // The evolved form, as confirmed by the server for a GitHub account.
   function readLook(look) {
