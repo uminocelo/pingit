@@ -100,6 +100,7 @@ function route() {
   if (publication.open) publication.close();
   if (removal.open) removal.close();
   if (badges.open) badges.close();
+  if (gallery.open) gallery.close();
   if (world.open) world.close();
   if (journal.open) journal.close();
   if (evolution.open) evolution.close("defer");
@@ -109,7 +110,7 @@ function route() {
   frame.onload = () => {
     frame.contentWindow.focus();
     shareAppearance();
-    if (game === "skyrunner") offerRoute(frame);
+    if (game === "skyrunner") offerRoutes(frame);
   };
   el("game").append(frame);
 }
@@ -163,6 +164,7 @@ async function identify() {
       (account.verified ? " · GitHub" : " · nickname");
     changes?.postMessage(account.saveKey);
     loadSync("ensure");
+    loadRoutes().catch(() => {});
     render();
     route();
   } catch {
@@ -300,66 +302,3 @@ async function loadSync(action = "status") {
   );
 }
 updateAvatar(0);
-
-const cardKey = () => "pingit:first-route:" + account.saveKey;
-function hasPostcard() {
-  if (!account) return false;
-  if (account.verified)
-    return snapshot?.unlocks?.some((x) => x.reward === "first-route");
-  try {
-    return !!localStorage.getItem(cardKey());
-  } catch {
-    return false;
-  }
-}
-async function offerRoute(frame) {
-  const owner = account;
-  try {
-    const response = await fetch("/api/atlas");
-    if (!response.ok) return;
-    const route = await response.json();
-    if (!frame.isConnected || owner !== account) return;
-    frame.contentWindow.setRoute(route, async (answers) => {
-      if (owner !== account || !frame.isConnected) throw Error();
-      const repeat = hasPostcard();
-      if (!owner.verified) {
-        if (!repeat) localStorage.setItem(cardKey(), String(Date.now()));
-        return repeat;
-      }
-      const query = new URLSearchParams(
-        answers.map((answer) => ["answer", answer]),
-      );
-      const result = await fetch("/api/atlas/postcard?" + query, {
-        method: "POST",
-        headers: { "X-Pingit-Profile": owner.saveKey },
-        keepalive: true,
-      });
-      if (!result.ok) throw Error();
-      await loadSync();
-      return result.status === 204;
-    });
-  } catch {
-    /* The standard climb still works without the atlas. */
-  }
-}
-function openPostcard() {
-  if (!hasPostcard())
-    return details(
-      "Postcards",
-      "Choose Three skies in Skyrunner and solve all three island puzzles to collect your first postcard.",
-    );
-  details(
-    "Three skies",
-    "Erlang  →  Elixir  →  Gleam\n" +
-      (account.verified
-        ? "Saved to your Pingit account"
-        : "Saved on this browser"),
-  );
-  const print = document.createElement("div");
-  print.className = "postcard";
-  print.innerHTML =
-    "<span>PINGIT AIR MAIL</span><strong>Three skies</strong><i>✦</i>" +
-    poseArt(currentStage);
-  modal.querySelector("p").before(print);
-  modal.addEventListener("close", () => print.remove(), { once: true });
-}

@@ -18,7 +18,11 @@ function openRemoval() {
 }
 // Only this identity's entries. Standalone and other profiles stay intact.
 async function clearLocalSaves(key) {
-  for (const name of [cardKey(), pinKey(), "pingoBest:" + key])
+  for (const name of [
+    ...routes.map(({ id }) => cardKey(id)),
+    pinKey(),
+    "pingoBest:" + key,
+  ])
     localStorage.removeItem(name);
   await new Promise((resolve, reject) => {
     const open = indexedDB.open("pingo-tamagotchi");

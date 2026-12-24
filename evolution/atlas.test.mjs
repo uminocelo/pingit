@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import catalog from "./languages.json" with { type: "json" };
-import { createAtlas } from "./atlas.mjs";
+import { createAtlas, routes } from "./atlas.mjs";
 
 const atlas = createAtlas(catalog);
 test("the standard route follows both documented steps even with a shortcut", () => {
@@ -105,4 +105,24 @@ test("regions overlap and the full directory reaches even unclassified entries",
         (Number.isInteger(d.year) && d.year < 1980),
     ),
   );
+});
+
+test("every Skyrunner route is documented and has one right answer per stop", () => {
+  assert.equal(new Set(routes.map(([id]) => id)).size, routes.length);
+  for (const [id, , languages] of routes) {
+    const stops = atlas.route(languages);
+    assert.equal(stops?.length, 3, id);
+    assert.ok(
+      stops.slice(1).every((stop) => stop.evidence.length > 0),
+      id,
+    );
+    // The game offers each stop's first answer as the choices.
+    const choices = stops.map((stop) => stop.challenge.answers[0]);
+    for (const [i, stop] of stops.entries())
+      assert.deepEqual(
+        choices.filter((value) => stop.challenge.answers.includes(value)),
+        [choices[i]],
+        id,
+      );
+  }
 });

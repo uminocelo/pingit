@@ -182,13 +182,7 @@ const groups = {
   ],
   Records: [
     ["Skyrunner", "Records", read("record")],
-    [
-      "Postcards",
-      "Star",
-      () =>
-        hasPostcard() ? "Three skies · Collected" : "Skyrunner · Three skies",
-      () => openPostcard(),
-    ],
+    ["Postcards", "Star", () => postcardSummary(), () => openGallery()],
     level,
   ],
 };
@@ -277,6 +271,7 @@ addEventListener("keydown", (e) => {
     publication.open ||
     removal.open ||
     badges.open ||
+    gallery.open ||
     world.open
   )
     return;
@@ -326,6 +321,7 @@ setInterval(() => {
   if (!x && !y && !press.a && !press.b) return;
   if (removal.open) removalInput(x, y, press.a, press.b);
   else if (publication.open) publishInput(x, y, press.a, press.b);
+  else if (gallery.open) galleryInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);
   else if (world.open) worldInput(x, y, press.a, press.b);
   else if (journal.open) journalInput(x, y, press.a, press.b);

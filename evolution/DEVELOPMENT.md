@@ -102,6 +102,12 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 4. [x] 9.4 Delete verified accounts and expire nickname data.
 5. [x] 9.5 Document hosting, backup and restore. Deployment itself is separate.
 
+### M11 · More Skyrunner routes
+
+1. [x] 11.1 Add three routes whose every step is documented in the catalog.
+2. [x] 11.2 Choose a route from a picker with keyboard, touch or controller. Keep existing postcards.
+3. [x] 11.3 Show one postcard per route in Records.
+
 ## Release checks
 
 - Run `node evolution/progression.test.mjs`, both games' `node test.js` suites and the new integration tests for sync, migration, sessions and route rewards. Use recorded synthetic fixtures in automated tests.

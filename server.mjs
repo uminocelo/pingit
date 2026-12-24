@@ -2,10 +2,13 @@ import { createSharing } from "./sharing.mjs";
 import { clientAddress, createLimiter, proxyHops } from "./limits.mjs";
 import { deleteProfile, purgeNicknames, retainNickname } from "./storage.mjs";
 import { createSync } from "./sync.mjs";
-import { createAtlas } from "./evolution/atlas.mjs";
+import { createAtlas, routes as routeList } from "./evolution/atlas.mjs";
 import { catalog, publicDataClient, languageCount } from "./public-data.mjs";
 const atlas = createAtlas(catalog);
-const standardRoute = atlas.route(["Erlang", "Elixir", "Gleam"]);
+const routes = routeList
+  .map(([id, name, languages]) => ({ id, name, stops: atlas.route(languages) }))
+  .filter(({ stops }) => stops);
+const standardRoute = routes.find(({ id }) => id === "first-route")?.stops;
 const publicData = publicDataClient(process.env.GITHUB_DATA_TOKEN);
 import { DatabaseSync } from "node:sqlite";
 import { createServer } from "node:http";
@@ -66,7 +69,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js postcards.js publish.js removal.js hub.js",
 );
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");
@@ -222,19 +225,19 @@ export function createPingitServer() {
         if (req.headers["x-pingit-profile"] !== session.profile)
           return send(409);
         const answers = url.searchParams.getAll("answer");
+        const id = url.searchParams.get("route") ?? "first-route";
+        const stops = routes.find((route) => route.id === id)?.stops;
         if (
-          !standardRoute ||
-          answers.length !== standardRoute.length ||
-          !standardRoute.every((stop, i) =>
-            stop.challenge.answers.includes(answers[i]),
-          )
+          !stops ||
+          answers.length !== stops.length ||
+          !stops.every((stop, i) => stop.challenge.answers.includes(answers[i]))
         )
           return send(400);
         const result = db
           .prepare(
-            "INSERT INTO unlocks(profile,reward,unlocked_at) VALUES(?, 'first-route', ?) ON CONFLICT(profile,reward) DO NOTHING",
+            "INSERT INTO unlocks(profile,reward,unlocked_at) VALUES(?,?,?) ON CONFLICT(profile,reward) DO NOTHING",
           )
-          .run(session.profile, Date.now());
+          .run(session.profile, id, Date.now());
         return send(result.changes ? 201 : 204);
       }
       if (path === "/api/atlas") {
@@ -246,6 +249,8 @@ export function createPingitServer() {
             JSON.stringify(atlas.destinations),
             "application/json",
           );
+        if (url.searchParams.has("routes"))
+          return send(200, JSON.stringify(routes), "application/json");
         const label = url.searchParams.get("language");
         const result = label === null ? standardRoute : atlas.lookup(label);
         return result

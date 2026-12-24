@@ -230,20 +230,32 @@ Only one comparison is retained. Failed syncs leave it intact. Existing
 verified accounts with a complete snapshot get a comparison after their next
 successful sync. Nickname previews and public cards omit this history.
 
-## Three skies
+## Language routes
 
-In Games → Pingit Skyrunner, choose **Three skies**. Land on a higher
-island to visit Erlang, Elixir and Gleam in order. Select the matching file
-extension at each stop. Wrong answers allow a retry while the climb is paused.
-The standard climb and standalone game remain available.
+In Games → Pingit Skyrunner, choose **Language routes** and pick one. Land on
+a higher island to reach each language in order, then answer its puzzle.
+Wrong answers allow a retry while the climb is paused. The standard climb
+and standalone game remain available.
 
-Concurrent and functional language weights control echo and ripple opacity.
-Reduced motion turns off both effects. They never change jumps or scores.
+| Route | Languages |
+| --- | --- |
+| Three skies | Erlang → Elixir → Gleam |
+| Iron peaks | C → Go → Zig |
+| Message isles | Simula → Smalltalk → Ruby |
+| Lambda heights | ML → Haskell → Elm |
 
-Open **Records → Postcards** at home. Verified accounts keep one postcard
-in SQLite. Nickname profiles use a separate browser storage key. The server
-validates the ordered answers, while the browser tracks landings. This is a
-cosmetic collectible and does not grant XP.
+Every step is a documented influence in the bundled catalog. The planet
+changes color with the decade of the next language. Concurrent and functional
+language weights control echo and ripple opacity, and reduced motion turns
+both off. None of this changes jumps or scores.
+
+Each route grants one postcard. Open **Records → Postcards** at home to see
+them all. Verified accounts keep them in SQLite. Nickname profiles use browser
+storage. The server validates the ordered answers, while the browser tracks
+landings. Postcards are cosmetic and do not grant XP.
+
+Routes are listed in `evolution/atlas.mjs`. A route's id is also its saved
+postcard, so never rename one. `GET /api/atlas?routes` returns them all.
 
 ## Controllers
 
