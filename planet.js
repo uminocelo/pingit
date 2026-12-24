@@ -425,17 +425,14 @@ function planetPainter(canvas) {
   }
   return { gl, uniform, mesh, draw };
 }
-// A first pinmon is built from its genetics, and a generated one from its
-// body genes and elements.
-function meshPinmon({ mesh }, stage, genetics, body, elements) {
-  const parts = body
-    ? pinmonCreature.build(stage, body, elements)
-    : pinmonBody.build(stage, genetics);
+// Built from the genes of a skeleton and what it wears.
+function meshPinmon({ mesh }, rank, genes, look) {
+  const parts = pinmonRobot.build(rank, genes, look);
   return {
     parts,
-    height: pinmonBody.height(stage),
-    pose: (...args) =>
-      body ? pinmonCreature.pose(body, ...args) : pinmonBody.pose(...args),
+    // It grows a little with every rank.
+    height: 0.24 + rank * 0.008,
+    pose: (...args) => pinmonRobot.pose(genes, ...args),
     meshes: parts.map(({ solid, flat }) => ({
       solid: mesh(solid),
       flat: mesh(flat),
@@ -446,7 +443,7 @@ function paintPinmon({ draw }, { parts, meshes }, root, angles) {
   for (const [i, matrix] of pinmonBody.arrange(parts, root, angles).entries()) {
     const { solid, flat } = meshes[i];
     draw(solid, matrix, 0, 0.011);
-    draw(solid, matrix, parts[i].name === "halo" ? 0.25 : 0.03);
+    draw(solid, matrix, parts[i].name === "ring" ? 0.25 : 0.03);
     draw(flat, matrix, parts[i].name === "eyes" ? 0.3 : 0.03);
   }
 }

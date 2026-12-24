@@ -163,6 +163,7 @@ const groups = {
     ["Evolution", "Star", () => syncLabel, () => openJournal()],
     ["Sparks", "Spark", () => sparkSummary(), () => openSparks()],
     ["Skills", "Star", () => skillSummary(), () => openSkills()],
+    ["Medals", "Star", () => medalSummary(), () => openMedals()],
     [
       "Pet status",
       "Heart",
@@ -175,7 +176,6 @@ const groups = {
     ],
     inventory,
     care,
-    ["Egg", "Star", () => eggSummary(), () => openEgg()],
   ],
   Games: [
     care,
@@ -281,7 +281,7 @@ addEventListener("keydown", (e) => {
     skillTree.open ||
     gallery.open ||
     memory.open ||
-    hatchery.open ||
+    medalCase.open ||
     world.open
   )
     return;
@@ -332,7 +332,7 @@ setInterval(() => {
   if (removal.open) removalInput(x, y, press.a, press.b);
   else if (publication.open) publishInput(x, y, press.a, press.b);
   else if (gallery.open) galleryInput(x, y, press.a, press.b);
-  else if (hatchery.open) hatchInput(x, y, press.a, press.b);
+  else if (medalCase.open) medalInput(x, y, press.a, press.b);
   else if (memory.open) memoryInput(x, y, press.a, press.b);
   else if (skillTree.open) skillInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);

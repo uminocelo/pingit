@@ -89,7 +89,7 @@ function renderReport() {
     );
     return;
   }
-  const { preview, traits, genetics, languages, history, earned } = snapshot;
+  const { preview, traits, languages, history, earned } = snapshot;
   if (selectedView === 0) {
     const { xp } = preview;
     if (snapshot.carried) note("GitHub preview for @" + account.login);
@@ -118,39 +118,33 @@ function renderReport() {
     const build = skillView();
     reportLine("Class", className(build?.class) ?? "None yet");
     reportLine("Role", roleName(build?.role) ?? "None yet");
-    const body = pinmonLook.body(snapshot.origin);
-    if (body) {
-      const { elements } = snapshot.origin;
-      const pairs = pinmonGenes.combine(elements);
+    const origin = knownOrigin();
+    const whose = snapshot.carried ? "This" : "Your";
+    if (origin?.created) {
+      const { legs, arms } = pinmonLook.genes(origin);
       note(
-        `${snapshot.carried ? "This" : "Your"} pinmon hatched as ${/^[aeiou]/.test(body.dna) ? "an" : "a"} ${body.dna} ${body.form === "upright" || body.form === "walker" ? "creature" : body.form}. Its body stays through every rank.`,
+        `${whose} pinmon is a robot with ${legs} legs and ${arms} arms. The GitHub account decides its skeleton, which stays through every rank.`,
       );
-      reportLine("Elements", elements.join(" · ") || "None yet");
-      if (pairs.length) reportLine("Combinations", pairs.join(" · "));
-    } else if (genetics) {
-      const { eyes, ears, silhouette, markings } = genetics.base;
-      note(
-        (snapshot.carried
-          ? "This pinmon’s GitHub ID gives it "
-          : "Your GitHub ID gives pinmon ") +
-          eyes +
-          " eyes, " +
-          ears +
-          " ears, a " +
-          silhouette +
-          " shape and " +
-          markings +
-          ". These stay through every rank.",
+    } else note("Sign in with GitHub to get a robot of your own.");
+    reportLine(
+      "Elements",
+      origin?.elements.map(capital).join(" · ") || "None yet",
+    );
+    if (snapshot.armor)
+      reportLine(
+        "Armor",
+        ["head", "arms", "legs"]
+          .map(
+            (part) =>
+              capital(part) +
+              " " +
+              pinmonArmor.families[snapshot.armor[part]].name,
+          )
+          .join(" · "),
       );
-    } else note("Sign in with GitHub to get permanent features.");
     for (const [pool, text] of [
-      ["types", body ? "Language types." : "Language types tint the markings."],
-      [
-        "paradigms",
-        body
-          ? "Programming paradigms teach the elements."
-          : "Programming paradigms color the movement trails.",
-      ],
+      ["types", "Language types."],
+      ["paradigms", "Programming paradigms teach the elements."],
     ]) {
       note(text + " Each language divides its share among its tags.");
       for (const [name, share] of Object.entries(traits[pool]).sort(
@@ -195,12 +189,7 @@ function renderJournal(status) {
   const { carried } = snapshot;
   const progress = earned ?? carried ?? preview;
   const index = currentStage;
-  const key = JSON.stringify([
-    index,
-    snapshot.genetics,
-    snapshot.traits,
-    snapshot.origin,
-  ]);
+  const key = JSON.stringify([index, myLook()]);
   if (portraitKey !== key) {
     stopPortrait?.();
     portraitKey = key;

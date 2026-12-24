@@ -81,8 +81,8 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   assert.equal((await read("8")).preview, null);
   const [a, b] = await Promise.all([read("77"), read("77")]);
   assert.deepEqual(a, b);
-  assert.equal(a.genetics.version, 1);
-  assert.equal((await read("8")).genetics, null);
+  assert.equal(typeof a.armor.head, "string");
+  assert.equal((await read("8")).armor, null);
   assert.equal(a.synced, now);
   assert.equal(a.preview.total, 30.5);
   assert.equal(a.preview.xp.commits, 1.5);
@@ -95,7 +95,7 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   const preview = await spoof.json();
   assert.equal(preview.state, "queued");
   assert.equal(preview.verified, false);
-  assert.equal(preview.genetics, null);
+  assert.equal(preview.origin, null);
   assert.equal(preview.earned, null);
   assert.deepEqual(preview.unlocks, []);
   assert.deepEqual(await read("77"), a);
@@ -108,7 +108,7 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   assert.equal((await call("77", "/refresh", "POST")).status, 202);
   persist(verified, 2000, now + 1);
   const final = await read("77");
-  assert.deepEqual(final.genetics, a.genetics);
+  assert.deepEqual(final.origin, a.origin);
   assert.ok(final.earned.total > 30000);
   assert.equal(final.sparks.rank, 0);
   assert.equal((await call("77", "/refresh", "POST")).status, 200);
@@ -141,8 +141,8 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
   assert((await read("77")).history.every((row) => row.revealedAt));
   assert.deepEqual((await read("alice")).history, []);
 
-  const hatch = (key, choice, source = origin, profile = verified) =>
-    fetch(base + "/hatch?choice=" + choice, {
+  const send = (key, path, source = origin, profile = verified) =>
+    fetch(base + path, {
       method: "POST",
       headers: {
         cookie: "pingo_sid=" + key,
@@ -150,20 +150,26 @@ test("pinmon API isolates identities, returns earned progress and queues refresh
         "X-Pingit-Profile": profile,
       },
     }).then(({ status }) => status);
-  const born = (await read("77")).origin;
-  assert.deepEqual([born.hatched, born.asked], [false, false]);
-  assert.equal(await hatch("", "hatch"), 401);
-  assert.equal(await hatch("alice", "hatch"), 403);
-  assert.equal(await hatch("77", "hatch", "https://example.com"), 403);
-  assert.equal(await hatch("77", "hatch", origin, "github:1"), 409);
-  assert.equal(await hatch("77", "eat"), 400);
-  assert.equal((await call("77", "/hatch?choice=hatch")).status, 405);
-  assert.deepEqual((await read("77")).origin, born);
-  assert.equal(await hatch("77", "keep"), 204);
-  assert.equal((await read("77")).origin.hatched, false);
-  assert.equal(await hatch("77", "hatch"), 204);
-  assert.equal(await hatch("77", "keep"), 409);
+  db.prepare("UPDATE origins SET met=0,elements=? WHERE profile=?").run(
+    '["fire","water"]',
+    verified,
+  );
+  const before = (await read("77")).origin;
+  assert.deepEqual([before.met, before.element], [false, "fire"]);
+  for (const path of ["/element?element=water", "/met"]) {
+    assert.equal(await send("", path), 401);
+    assert.equal(await send("alice", path), 403);
+    assert.equal(await send("77", path, "https://example.com"), 403);
+    assert.equal(await send("77", path, origin, "github:1"), 409);
+    assert.equal((await call("77", path)).status, 405);
+  }
+  // Only a learned element has a medal.
+  for (const name of ["wind", "metal", ""])
+    assert.equal(await send("77", "/element?element=" + name), 400);
+  assert.deepEqual((await read("77")).origin, before);
+  assert.equal(await send("77", "/element?element=water"), 204);
+  assert.equal(await send("77", "/met"), 204);
   const after = await read("77");
-  assert.deepEqual(after.origin, { ...born, hatched: true, asked: true });
+  assert.deepEqual(after.origin, { ...before, element: "water", met: true });
   assert.deepEqual(after.earned, final.earned);
 });

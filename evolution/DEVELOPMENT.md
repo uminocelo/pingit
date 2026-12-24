@@ -176,6 +176,16 @@ Ranks start at level 30 (Iron), 55 (Silver), 70 (Gold), 110 (Platinum), 200 (Dia
 5. [x] 16.5 Twelve classes, offered from GitHub habits and picked at Silver, and five roles chosen freely. They and the elements become branches of the tree, with four skills in a match.
 6. [ ] 16.6 Pingit Arena, then regions that grow with the languages players use.
 
+### M17 · Robot pinmons
+
+Every pinmon becomes a robot with a skeleton, armor and medals. This replaces the bodies of M14. They were never in a release.
+
+1. [x] 17.1 Skeletons from the GitHub ID and account date, always standing, with two, four or six legs and arms.
+2. [x] 17.2 Armor in six language families that grows with rank and takes the color of the element.
+3. [x] 17.3 Eight places for armor, three medals and the devices that show match skills.
+4. [x] 17.4 Robots in every menu, game, card and on the planet. A Medals page, a capsule for new players and one screen that shows the change to the others.
+5. [ ] 17.5 Final checks, then customization in a plan of its own.
+
 ## Ideas for more games
 
 Not scheduled. Each would live in its own repository, work alone, support controllers and keep evolution cosmetic.

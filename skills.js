@@ -5,8 +5,7 @@
 const pingitSkills = (() => {
   const every = 5, // Levels for one point.
     last = 350, // No points after Master.
-    classLevel = 55, // Silver.
-    slots = 4; // Skills in one match.
+    classLevel = 55; // Silver.
   // Every id below is saved, so never rename one.
   // In the order that Tamagotchi numbers them. They always work there.
   const care = [
@@ -115,6 +114,14 @@ const pingitSkills = (() => {
     { id: "postcards", text: "Collect 4 Skyrunner postcards", need: 4 },
     { id: "keeper", text: "Feed 50 Sparks in Tamagotchi", need: 50 },
   ].map((goal) => ({ ...goal, points: 2 }));
+  // Where a robot carries the skills of a match, in the order they are saved.
+  const places = [
+    ["head", "Head"],
+    ["right", "Right arm"],
+    ["left", "Left arm"],
+    ["legs", "Legs"],
+  ];
+  const slots = places.length;
   const has = Object.hasOwn;
   const levelPoints = (level) => Math.floor(Math.min(level, last) / every);
   const classSkills = (name) =>
@@ -141,11 +148,24 @@ const pingitSkills = (() => {
       distinct(learned) &&
       learned.every((id) => open.some((skill) => skill[0] === id)) &&
       cost(learned, open) <= points &&
-      distinct(equipped) &&
+      Array.isArray(equipped) &&
       equipped.length <= slots &&
-      equipped.every((id) => learned.includes(id) && match.includes(id))
+      distinct(equipped.filter((id) => id !== "")) &&
+      equipped.every(
+        (id) => id === "" || (learned.includes(id) && match.includes(id)),
+      )
     );
   }
+  // Puts a skill in the first free place, or takes some out of theirs. An empty
+  // name is a free place, so the others stay where they are.
+  function take(equipped, id) {
+    const next = places.map((_, i) => equipped[i] ?? "");
+    const free = next.indexOf("");
+    if (free >= 0) next[free] = id;
+    return next;
+  }
+  const drop = (equipped, ids) =>
+    equipped.map((id) => (ids.includes(id) ? "" : id));
   // Counts say how far each goal is.
   function view({ level, counts, elements: known }, saved) {
     const points = goals.reduce(
@@ -167,7 +187,19 @@ const pingitSkills = (() => {
     };
   }
   return {
-    ...{ every, last, classLevel, slots, care, elements, classes, roles },
+    ...{
+      every,
+      last,
+      classLevel,
+      slots,
+      places,
+      take,
+      drop,
+      care,
+      elements,
+      classes,
+      roles,
+    },
     ...{ goals, empty, levelPoints, classSkills, matchSkills, allowed, view },
   };
 })();

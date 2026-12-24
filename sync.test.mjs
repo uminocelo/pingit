@@ -176,10 +176,12 @@ test("a complete sync teaches elements from the languages it collected", async (
   assert.equal(s.pinmon("nickname:cat").origin, null);
   s.schedule(key);
   await s.tick();
-  const { origin, languages } = s.pinmon(key);
+  const { origin, languages, armor } = s.pinmon(key);
   assert.equal(origin.id, 42);
   assert.equal(origin.created, 1300000000000);
-  assert.equal(origin.polyglot, false);
+  assert.equal(origin.element, "water");
+  // Java has the head, and the smaller Haskell the arms.
+  assert.deepEqual(armor, { head: "apps", arms: "functional", legs: "apps" });
   assert.deepEqual(origin.elements, ["water"]);
   assert.equal("usedAt" in languages[0], false);
   // A restart reads the same origin.

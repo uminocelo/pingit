@@ -60,9 +60,8 @@ function carryForm(data) {
   const { look } = carriedLook();
   if (!look) return;
   data.carried = look;
-  data.genetics = look.genetics;
   data.traits = look.traits;
-  data.origin = look.origin;
+  data.armor = look.armor;
 }
 async function askCards(path, body) {
   const response = await fetch("/api/card/" + path, {
@@ -147,10 +146,10 @@ function memoryTile(title, card, mine = false) {
   tile.querySelector("div").innerHTML = !card.pet
     ? ""
     : card.look
-      ? pinmonLook.of(rankBody(pingitSparks.rankAt(card.look.level)), card.look)
+      ? pinmonLook.of(pingitSparks.rankAt(card.look.level), card.look)
       : mine
         ? poseArt(currentStage)
-        : pinmonArt.svg(0);
+        : pinmonLook.of(0);
   const { pet, best } = card;
   tile.querySelector("strong").textContent = pet
     ? "Care level " + (1 + Math.floor(pet.xp / 5))

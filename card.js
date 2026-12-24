@@ -44,8 +44,6 @@ const pingitCard = (() => {
     (...names) =>
     (value) =>
       names.includes(value);
-  const isTint = (value) =>
-    typeof value === "string" && /^#[0-9a-f]{6}$/.test(value);
   const isLogin = (value) =>
     typeof value === "string" && /^[a-z0-9-]{1,39}$/i.test(value);
   const readShares = (shares) =>
@@ -56,20 +54,26 @@ const pingitCard = (() => {
         return [name, share];
       }),
     );
-  // What a generated pinmon is drawn from. Cards made before it have none.
+  // What a robot is drawn from. Cards made before robots have an origin
+  // without a chosen element, or none.
   function readOrigin(origin) {
-    const { id, created = null, elements, polyglot } = origin;
-    // Cards made before hatching show the first pinmon.
-    const { hatched = false } = origin;
+    const { id, created = null, elements, element = elements?.[0] } = origin;
     if (
       !(Number.isSafeInteger(id) && id > 0) ||
       !(created === null || (Number.isSafeInteger(created) && created > 0)) ||
       !listOf(elements, oneOf("earth", "fire", "water", "wind", "spirit"), 5) ||
-      typeof polyglot !== "boolean" ||
-      typeof hatched !== "boolean"
+      !(elements.length ? elements.includes(element) : element == null)
     )
       throw Error("This card is damaged.");
-    return { id, created, elements: [...elements], polyglot, hatched };
+    return { id, created, elements: [...elements], element: element ?? null };
+  }
+  const isFamily = oneOf(
+    ...["web", "scripting", "systems", "apps", "data", "functional"],
+  );
+  function readArmor({ head, arms, legs }) {
+    if (![head, arms, legs].every(isFamily))
+      throw Error("This card is damaged.");
+    return { head, arms, legs };
   }
   // Cards made before ranks have a stage. It opens at that stage's first level.
   const stageLevels = new Map([
@@ -81,40 +85,24 @@ const pingitCard = (() => {
   ]);
   // The evolved form, as confirmed by the server for a GitHub account.
   function readLook(look) {
-    const { owner, total, genetics, traits, origin = null } = look;
+    const { owner, total, traits, origin = null, armor = null } = look;
     const level = look.level ?? stageLevels.get(look.stage);
-    const { eyes, ears, silhouette, markings, pattern } = Object(
-      genetics?.base,
-    );
-    const accents = Object(genetics?.accents);
     if (
       !isLogin(owner) ||
       !(Number.isInteger(level) && level >= 1 && level <= 100000) ||
-      !(Number.isFinite(total) && total >= 0) ||
-      genetics?.version !== 1 ||
-      !oneOf("round", "tall", "square", "wide")(eyes) ||
-      !oneOf("pointed", "folded", "rounded", "tufted")(ears) ||
-      !oneOf("compact", "tall", "broad", "pear")(silhouette) ||
-      !oneOf("chevrons", "freckles", "bands", "diamonds")(markings) ||
-      !(Number.isInteger(pattern) && pattern >= 0 && pattern < 65536) ||
-      !isTint(accents.markings) ||
-      !isTint(accents.movement)
+      !(Number.isFinite(total) && total >= 0)
     )
       throw Error("This card is damaged.");
     return {
       owner,
       level,
       total,
-      genetics: {
-        version: 1,
-        base: { eyes, ears, silhouette, markings, pattern },
-        accents: { markings: accents.markings, movement: accents.movement },
-      },
       traits: {
         types: readShares(Object(traits?.types)),
         paradigms: readShares(Object(traits?.paradigms)),
       },
       origin: origin === null ? null : readOrigin(Object(origin)),
+      armor: armor === null ? null : readArmor(Object(armor)),
     };
   }
   function parse(text, now = Date.now()) {

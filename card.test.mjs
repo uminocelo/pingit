@@ -4,7 +4,6 @@ import card from "./card.js";
 import { DatabaseSync } from "node:sqlite";
 import { createSeal } from "./seal.mjs";
 import { migrate } from "./storage.mjs";
-import { deriveGenetics } from "./evolution/genetics.mjs";
 import { languageTraits } from "./evolution/progression.mjs";
 import { catalog } from "./public-data.mjs";
 import game from "./pingo-tamagotchi/game.js";
@@ -29,15 +28,14 @@ const look = {
   owner: "tester1",
   level: 57,
   total: 640.5,
-  genetics: deriveGenetics(1, 1, traits),
   traits,
   origin: {
     id: 583231,
     created: 1767225600000,
     elements: ["fire", "water"],
-    polyglot: true,
-    hatched: true,
+    element: "water",
   },
+  armor: { head: "web", arms: "data", legs: "web" },
 };
 const text = (change = {}) =>
   JSON.stringify({ ...card.make(save, now), ...change });
@@ -128,17 +126,24 @@ test("a card carries the evolved form with checked artwork values", () => {
     card.make({ ...save, look: { ...look, traits: all } }, now).look.traits,
     all,
   );
-  // Cards saved before generated pinmons have no origin.
-  const { origin, ...older } = look;
-  assert.equal(card.make({ ...save, look: older }, now).look.origin, null);
-  // Cards saved before hatching show the first pinmon.
-  const { hatched, ...unhatched } = origin;
+  // Older cards still open. They have no origin or armor, and may carry the
+  // genes of the first pinmons.
+  const { origin, armor, ...older } = look;
+  const genetics = { version: 1, base: { ears: "folded" } };
+  const first = card.make({ ...save, look: { ...older, genetics } }, now).look;
+  assert.deepEqual(first, { ...older, origin: null, armor: null });
+  const { element, ...hatched } = { ...origin, polyglot: true, hatched: true };
   const before = card.make(
-    { ...save, look: { ...look, origin: unhatched } },
+    { ...save, look: { ...older, origin: hatched } },
     now,
   );
-  assert.equal(before.look.origin.hatched, false);
-  const { genetics } = look;
+  assert.deepEqual(before.look.origin, { ...origin, element: "fire" });
+  const blank = { ...hatched, elements: [] };
+  assert.equal(
+    card.make({ ...save, look: { ...look, origin: blank } }, now).look.origin
+      .element,
+    null,
+  );
   for (const change of [
     { origin: "x" },
     { origin: { ...origin, id: 0 } },
@@ -146,8 +151,11 @@ test("a card carries the evolved form with checked artwork values", () => {
     { origin: { ...origin, created: "<b>" } },
     { origin: { ...origin, elements: ["fire", "fire"] } },
     { origin: { ...origin, elements: ["metal"] } },
-    { origin: { ...origin, polyglot: 1 } },
-    { origin: { ...origin, hatched: "yes" } },
+    { origin: { ...origin, element: "wind" } },
+    { origin: { ...origin, elements: null } },
+    { armor: "web" },
+    { armor: { ...armor, head: "<b>" } },
+    { armor: { head: "web" } },
     { level: 0 },
     { level: 1.5 },
     { level: "57" },
@@ -155,9 +163,6 @@ test("a card carries the evolved form with checked artwork values", () => {
     { level: undefined, stage: "Wizard" },
     { level: undefined, stage: "constructor" },
     { total: -1 },
-    { genetics: null },
-    { genetics: { ...genetics, base: { ...genetics.base, ears: "<b>" } } },
-    { genetics: { ...genetics, accents: { markings: '"/>', movement: "" } } },
     { traits: { types: { "<img>": 1 }, paradigms: {} } },
   ])
     assert.throws(

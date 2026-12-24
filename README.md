@@ -132,14 +132,15 @@ Version 7 records when each nickname preview expires, 60 days after its last
 sign-in. Existing previews start a full period at the upgrade.
 Version 8 adds language bytes per public repository, described below.
 Version 9 adds this server's Memory Card key. Version 10 adds online saves.
-Versions 11 to 13 add origins: the date GitHub created the account, the learned
-elements, and whether the player kept the first pinmon or hatched a new one.
-Generated pinmons are drawn from the GitHub ID and that date alone, so a player
-has the same one in every Pingit. Players from before get the date from their
+Versions 11 to 13 add origins: the date GitHub created the account and the learned
+elements. A robot's skeleton is drawn from the GitHub ID and that date alone, so a
+player has the same one in every Pingit. Players from before get the date from their
 next sign-in or sync. Version 14 adds Sparks and levels, described below.
 Version 15 replaces stages with ranks. Current players start at the first level
 of the rank with the same body, and keep their dates. Version 16 adds the skill
 tree choices, and version 17 the class, the role and the skills for a match.
+Version 18 turns every pinmon into a robot. It adds the element medal that a player
+wears and whether they have seen the change, and removes the old body choices.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new ranks once and complete the queued job atomically.
@@ -163,9 +164,9 @@ The care level comes from Tamagotchi's own XP and stays apart.
   from before the first sync do not count, and that sync gives 10 Sparks.
 - Everyone also gets 3 free Sparks a day, which are spent first and do not add up.
 - Ranks start at level 30 (Iron), 55 (Silver), 70 (Gold), 110 (Platinum), 200
-  (Diamond) and 350 (Master), and are never lost. Unranked and Iron share the
-  first of the five bodies, and Silver and Gold the second. The body also sets
-  how many elements fit.
+  (Diamond) and 350 (Master), and are never lost. A better rank
+  adds armor and makes room for more elements: one at first, two at Silver, three
+  at Platinum and all five at Diamond.
 - Only spent Sparks raise the level. Reaching a level takes (level² − 1) ÷ 13
   Sparks in total, rounded up, and there is no last level.
 - `GET /api/pinmon` returns them as `sparks`, or null for nicknames.
@@ -191,6 +192,8 @@ roles wait for Pingit Arena, and change nothing yet.
   the three strongest habits in the last sync, measured against typical amounts.
   A chosen class stays when later habits differ, and can be changed for free.
 - A role is free for everyone. Up to four element or class skills go to a match.
+  `equipped` lists them by place: head, right arm, left arm and legs. An empty name
+  is a free place. The robot shows each skill there.
 - `GET /api/pinmon` returns `skills`: points, points left, learned and
   equipped skills, class, role and goals, or null for nicknames, whose choices stay in their browser.
   `classes` lists the three offers, and is empty before the first sync.
@@ -206,9 +209,10 @@ Run `node --test skills.test.mjs`.
 ## Pinmon API
 
 - `GET /api/pinmon` reads the active session's profile without contacting GitHub.
-- `POST /api/pinmon/hatch?choice=keep` or `choice=hatch` answers the egg. It
-  needs a same-origin verified session and its profile in `X-Pingit-Profile`.
-  Hatching is final, so a later `keep` returns 409.
+- `POST /api/pinmon/element?element=water` wears the medal of a learned element,
+  and answers 400 for any other. `POST /api/pinmon/met` records that the player has
+  seen their robot. Both need a same-origin verified session and its profile in
+  `X-Pingit-Profile`.
 - `POST /api/pinmon/refresh` has no request body. The request origin must match
   APP_URL. A 202 response means a refresh is queued, running or waiting to retry.
   Poll GET for completion. A 200 response means no job was queued, for example
@@ -223,9 +227,10 @@ snapshot supplies `preview` (XP breakdown and total),
 traits are null and languages is empty.
 
 Verified profiles also receive `earned` (highest total), `history` (each rank
-with its dates) and `unlocks` (reward and unlockedAt). `origin` holds the GitHub ID, the date the
-account was created and the elements that the generated pinmon is drawn from, `hatched`, and `asked`,
-which is false while a player from before has not chosen. It is private to
+with its dates) and `unlocks` (reward and unlockedAt). `origin` holds the GitHub ID,
+the date the account was created, the learned elements, the `element` that the player
+wears, and `met`, which is false until a player from before has seen their robot.
+`armor` names the language family on the head, arms and legs. `origin` is private to
 the session and never appears on a public profile. A nickname can only refresh
 its own preview. It always has null earned progress and an empty unlock list.
 
@@ -242,23 +247,25 @@ ranks through Silver only. It requires a same-origin verified session and
 a matching X-Pingit-Profile header to guard against stale tabs. The session
 determines ownership. Closing the page before dismissal leaves the reveal pending.
 
-## Pinmon genetics
+## Robots
 
-The pinmon API returns `genetics` for verified accounts after the first
-complete sync. Nickname previews and accounts still waiting for data get
-`null`. The numeric GitHub ID and stored recipe version fix the base eyes,
-ears, silhouette, marking family and pattern number. These are visual
-choices and do not affect XP. Keep the version 1 namespaces, selection
-order and palette math unchanged when introducing later versions.
+Every pinmon is a robot. `pinmon-core` holds its body, and `look.js` decides what a
+player's robot wears, in the browser and for public cards.
 
-Each language contributes its byte share to both trait pools. Divide the
-share equally among distinct normalized tags in each pool, assigning missing
-evidence to neutral. Types tint markings and paradigms tint movement effects.
-The two accent colors are weighted RGB blends. The last complete snapshot
-provides the language metadata until the next successful sync. Stage artwork
-will consume these values in M3.2.
+- **Skeleton:** the GitHub ID and the date of the account decide the legs, arms,
+  height, build, head, eyes and colors. They never change.
+- **Armor:** languages give the shape, in six families. The strongest family has the
+  head, the second the arms and the third the legs. Armor grows with rank, and
+  changes with the last complete sync.
+- **Element:** the medal that the player wears colors the armor.
+- **Skills:** a small device shows each match skill on the head, an arm or the legs.
 
-Run `node --test genetics.test.mjs` to check the recipe and identity stability.
+Looks never change XP or strength. Nicknames share one starter robot, with armor from
+the languages of their preview.
+
+`medals.js` shows the **Medals** page under pinmon. A player has one medal for the
+element, one for the class and one for the role, and can switch each. Better ranks
+give the medals better metal. A nickname's choices stay in its browser.
 
 ## Personalized artwork
 
@@ -267,32 +274,30 @@ cycles through anticipation, takeoff, descent, landing, blinking and breathing.
 Turning motion off in settings or using the system reduced-motion preference
 keeps a static pose. Previewing does not advance XP or acknowledge a reveal.
 
-The 48×48 renderer in sprite.js accepts a stage index (0–4), the profile's
-genetics and traits, and an idle, breathe, blink, jump, fall or land pose.
-All forms share the same ground anchor. Artwork never controls collision
-detection. The hub calls each same-origin frame’s `setPinmon` on load and after
-sync. Version 1 carries the rank, a 48×48 SVG data URL and a foot anchor
-in sprite pixels. Credentials and raw GitHub data stay out of the descriptor.
-Opening either game directly uses the original sprite and standalone storage.
+`pinmon-core/picture.js` draws the 3D robot in software on a 96×96 grid, which fits
+both games at their real pixel size. It needs no WebGL and also runs in the server for
+public cards. It takes a rank (0–6) and an idle, breathe, blink, jump, fall or land
+pose. The menus turn pinmon a little to the side, and the flat games ask for the
+`front` view. Artwork never controls collision detection. The hub calls each
+same-origin frame’s `setPinmon` on load and after sync. Version 1 carries the rank, an
+SVG data URL and a foot anchor in pixels of a 48×48 grid. Credentials and raw GitHub
+data stay out of the descriptor. Opening either game directly uses its own sprite and
+standalone storage.
 
-`pinmon-core/picture.js` draws the same poses for a generated pinmon. It renders the
-3D body in software on a 96×96 grid, which fits both games at their real pixel
-size, so it needs no WebGL and also runs in the server for public cards.
-The menus turn pinmon a little to the side, and the flat games ask for the
-`front` view. `pinmonLook.of` in `look.js` chooses between both renderers. It uses the new one only
-when `origin.hatched` is set. Until the first sync of a new player, `poseArt`
-shows an egg in the colors of the pinmon inside.
+Until the first sync of a new player, `poseArt` shows a capsule in the colors of the
+robot inside.
 
 For browser checks, install the version of Playwright pinned in
 `.github/workflows/validate.yml` (`npm install --no-save --no-package-lock
 playwright@1.65.1`, then `npx playwright install --only-shell chromium`).
-Run `node games.browser.mjs hatch` for the egg (port 18760),
+Run `node games.browser.mjs robots` for the capsule and medals (port 18760),
 `node games.browser.mjs controller` for the gamepad journey (port 18758),
 `node games.browser.mjs online` for online saves in two browsers (port 18759)
 and `node games.browser.mjs` to
 check both games, save copying, session changes and logout using synthetic
 profiles on port 18757.
-Run `node --test sprite.test.cjs` for pose, feature and bounds checks.
+Run `node --test look.test.mjs` and `node --test pinmon-core/*.test.mjs` for looks,
+poses and bounds.
 
 ## Evolution screen
 

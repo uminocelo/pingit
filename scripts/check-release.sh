@@ -35,7 +35,7 @@ for game in $modules; do
 done
 echo "Checking $revision on Node 24"
 docker run --rm --network none -v "$PWD:/src:ro" -w /src node:24-alpine sh -ec '
-  node --test *.test.mjs sprite.test.cjs evolution/*.test.mjs
+  node --test *.test.mjs $(ls *.test.cjs 2>/dev/null) evolution/*.test.mjs
   if [ -d pinmon-core ]; then node --test pinmon-core/*.test.mjs; fi
   node pingo-tamagotchi/test.js
   node pingo-skyrunner/test.js'

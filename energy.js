@@ -34,8 +34,6 @@ const sparkView = () =>
       : guestView(readLocalSparks());
 const currentRank = () => sparkView()?.rank ?? 0;
 const rankName = (rank = currentRank()) => pingitSparks.ranks[rank][0];
-// Ranks share five bodies.
-const rankBody = (rank = currentRank()) => pingitSparks.ranks[rank][2];
 const nextRank = (level) => pingitSparks.ranks.find(([, from]) => from > level);
 function levelSummary() {
   const view = sparkView();

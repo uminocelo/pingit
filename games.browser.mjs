@@ -3,19 +3,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { migrate, saveSnapshot, welcomePlayer } from "./storage.mjs";
+import { migrate, rememberOrigin, saveSnapshot } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
 import sparks from "./sparks.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-// Pass "controller" for the gamepad journey or "online" for online saves, "hatch" for the egg, "sparks" for levels. Each journey has its own port
+// Pass "controller" for the gamepad journey or "online" for online saves, "robots" for the capsule and medals, "sparks" for levels. Each journey has its own port
 // and database, so both can run at the same time.
 const journey = process.argv[2] ?? "main";
 const port = {
   main: 18757,
   controller: 18758,
   online: 18759,
-  hatch: 18760,
+  robots: 18760,
   sparks: 18761,
 }[journey];
 assert.ok(port);
@@ -94,10 +94,6 @@ function seed(i, total, level = 55) {
     },
     Date.now(),
   );
-  // Only the hatching journey wants the question.
-  db.prepare(
-    "UPDATE origins SET choice='kept' WHERE profile=? AND choice IS NULL",
-  ).run(key);
 }
 const server = (await import("./server.mjs"))
   .createPingitServer()
@@ -185,7 +181,7 @@ try {
       await setPad([]);
       await page.waitForTimeout(90);
     };
-    await page.waitForFunction(() => currentStage === 1);
+    await page.waitForFunction(() => currentStage === 2);
     await setPad([]);
     // Holding a direction repeats, then stops at the last category entry.
     await setPad([DOWN]);
@@ -385,10 +381,10 @@ try {
     await onlineJourney();
     assert.deepEqual(errors, []);
     console.log("Online save browser checks passed");
-  } else if (journey === "hatch") {
-    await hatchJourney();
+  } else if (journey === "robots") {
+    await robotJourney();
     assert.deepEqual(errors, []);
-    console.log("Hatching browser checks passed");
+    console.log("Robot browser checks passed");
   } else if (journey === "sparks") {
     await sparksJourney();
     assert.deepEqual(errors, []);
@@ -488,10 +484,10 @@ try {
     const riser = await open(2, "#tamagotchi");
     const fed = riser.frameLocator("iframe");
     await fed.locator("#level").filter({ hasText: "LV 54" }).waitFor();
-    assert.equal(await riser.evaluate(() => currentStage), 0);
+    assert.equal(await riser.evaluate(() => currentStage), 1);
     await fed.locator("#spark").click();
     await fed.locator("#level").filter({ hasText: "LV 55" }).waitFor();
-    await riser.waitForFunction(() => currentStage === 1);
+    await riser.waitForFunction(() => currentStage === 2);
     assert.equal(await riser.evaluate(() => evolution.open), false);
     await riser.evaluate(() => (location.hash = ""));
     await riser
@@ -634,7 +630,7 @@ try {
     const at = () =>
       hero.evaluate(() => document.activeElement.dataset.skill ?? "back");
     for (let i = 0; i < 20; i++) await hero.keyboard.press("ArrowDown");
-    assert.match(await at(), /^match-/);
+    assert.match(await at(), /^place-/);
     for (let i = 0; i < 20; i++) await hero.keyboard.press("ArrowUp");
     assert.equal(await at(), "back");
     // Another class gives the points back, and the rest stays.
@@ -645,7 +641,7 @@ try {
     assert.deepEqual(
       await hero.evaluate(() => {
         const { class: name, role, learned, equipped } = skillView();
-        return [name, role, learned, equipped];
+        return [name, role, learned, equipped.filter(Boolean)];
       }),
       [second, "support", [element], [element]],
     );
@@ -688,114 +684,126 @@ try {
     assert.equal(await guest.locator("#sparks").isVisible(), false);
     await guest.context().close();
   }
-  async function hatchJourney() {
-    seed(1, 600);
+  async function robotJourney() {
+    seed(1, 600, 110);
     db.exec("UPDATE rank_history SET revealed_at=earned_at");
-    db.exec("UPDATE origins SET choice=NULL");
-    const choice = () =>
-      db.prepare("SELECT choice FROM origins WHERE profile='github:1'").get()
-        .choice;
-    const egg = (page) =>
-      page.evaluate(() => {
-        move(2 - category, 0);
-        move(0, 9);
-        openItem();
-      });
-    // A player from before is asked once, and may change a "keep".
+    const row = () =>
+      db.prepare("SELECT * FROM origins WHERE profile='github:1'").get();
+    db.prepare(
+      "UPDATE origins SET met=0,elements=? WHERE profile='github:1'",
+    ).run('["fire","water"]');
+    const art = (page) => page.evaluate(() => poseArt(currentStage));
+    const done = (page) =>
+      page.locator("#evolution button", { hasText: "Continue" });
+    // A player from before sees the change, and nothing else is different.
     let p = await open(1);
-    await p.locator("#hatchery[open]").waitFor();
-    const first = await p.evaluate(() => poseArt(currentStage));
-    assert.match(first, /viewBox="0 0 48 48"/);
-    await p.keyboard.press("Escape");
-    assert.equal(choice(), null);
-    await p.reload();
-    await p.locator("#hatch-keep").click();
-    await p.locator("#hatchery").waitFor({ state: "hidden" });
-    assert.equal(choice(), "kept");
-    await p.reload();
-    await p.waitForFunction(() => snapshot?.origin?.asked);
-    assert.equal(await p.evaluate(() => hatchery.open), false);
-    await egg(p);
-    await p.locator("#hatch-new").click();
-    assert.match(await p.locator("#hatch-title").innerText(), /for good/);
-    // Going back is the choice that has the focus.
-    await p.keyboard.press("Enter");
-    assert.match(await p.locator("#hatch-title").innerText(), /egg/);
-    assert.equal(choice(), "kept");
-    // An egg file must belong to this player, and still asks before hatching.
-    const { created } = db
-      .prepare("SELECT created FROM origins WHERE profile='github:1'")
-      .get();
-    const load = async (content, answer) => {
-      await p.setInputFiles("#hatch-file", {
-        name: "egg.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(
-          typeof content === "string" ? content : JSON.stringify(content),
-        ),
-      });
-      await p.locator("#hatch-status").filter({ hasText: answer }).waitFor();
-      assert.equal(choice(), "kept");
-    };
-    const mine = { version: 1, id: 1, created };
-    // Playwright needs a moment to start watching for file pickers.
-    p.on("filechooser", () => {});
-    await load("not an egg", "not a Pingit egg");
-    await load("null", "not a Pingit egg");
-    await load(" ".repeat(2000) + JSON.stringify(mine), "not a Pingit egg");
-    await load({ ...mine, version: 2 }, "newer Pingit");
-    await load({ ...mine, id: 2 }, "another GitHub account");
-    await load({ ...mine, created: created + 1 }, "was changed");
-    assert.match(await p.locator("#hatch-title").innerText(), /An egg/);
-    // The arrow keys reach the new button, and it opens the file picker.
-    await p.locator("#hatch-new").focus();
-    await p.keyboard.press("ArrowDown");
-    const [picker] = await Promise.all([
-      p.waitForEvent("filechooser"),
-      p.keyboard.press("Enter"),
-    ]);
-    assert.equal(picker.isMultiple(), false);
-    await load(mine, "This egg is yours");
-    assert.match(await p.locator("#hatch-title").innerText(), /for good/);
-    assert.equal(await p.locator("#hatch-load").isVisible(), false);
+    await p.locator("#evolution .rank", { hasText: "CAPSULE" }).waitFor();
     if (process.env.SHOTS)
-      await p.screenshot({ path: process.env.SHOTS + "/egg-loaded.png" });
-    await p.locator("#hatch-keep").click();
+      await p.screenshot({ path: process.env.SHOTS + "/capsule.png" });
+    await done(p).waitFor({ timeout: 9000 });
+    assert.match(
+      await p.locator("#evolution p").innerText(),
+      /robot now.*rank, skills and pet/,
+    );
+    assert.equal(await p.locator("#form-name").innerText(), "Platinum");
+    assert.equal(row().met, 0);
     if (process.env.SHOTS)
-      await p.screenshot({ path: process.env.SHOTS + "/egg-load.png" });
-    // A failed request changes nothing and can be repeated.
-    await p.locator("#hatch-new").click();
-    await p.route("**/api/pinmon/hatch*", (route) => route.abort(), {
-      times: 1,
-    });
-    await p.locator("#hatch-new").click();
-    await p.locator("#hatch-status").filter({ hasText: "Try again" }).waitFor();
-    assert.equal(choice(), "kept");
-    await p.locator("#hatch-new").click();
-    await p.locator("#evolution .rank", { hasText: "EGG" }).waitFor();
-    assert.equal(choice(), "hatched");
-    await p.locator("#evolution button", { hasText: "Continue" }).waitFor({
-      timeout: 9000,
-    });
-    const hatched = await p.evaluate(() => poseArt(currentStage));
-    assert.match(hatched, /viewBox="0 0 96 96"/);
-    await p.locator("#evolution button").click();
-    // It stays after a reload, and there is no second egg.
+      await p.screenshot({ path: process.env.SHOTS + "/robot.png" });
+    await done(p).click();
+    await p.waitForTimeout(200);
+    assert.equal(row().met, 1);
+    const fire = await art(p);
     await p.reload();
-    await p.waitForFunction(() => snapshot?.origin?.hatched);
-    assert.equal(await p.evaluate(() => poseArt(currentStage)), hatched);
-    await egg(p);
-    await p.locator("main dialog p", { hasText: "only one" }).waitFor();
-    assert.equal(await p.evaluate(() => hatchery.open), false);
-    await p.keyboard.press("Escape");
+    await p.waitForFunction(() => snapshot?.origin?.met);
+    await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => evolution.open), false);
+    assert.equal(await art(p), fire);
     await p.evaluate(() => openJournal());
     await p.locator("#views button").nth(2).click();
-    assert.match(await p.locator("#report").innerText(), /hatched as an? /);
+    assert.match(await p.locator("#report").innerText(), /robot with \d legs/);
+    await p.keyboard.press("Escape");
+
+    // The Medals page switches the element, the class and the role.
+    await p.evaluate(() => {
+      move(2 - category, 0);
+      move(
+        0,
+        list().findIndex(([name]) => name === "Medals"),
+      );
+      openItem();
+    });
+    const medal = (key) => p.locator(`[data-medal="${key}"]`);
+    const pressed = (key) =>
+      p.locator(`[data-medal="${key}"][aria-pressed="true"]`).waitFor();
+    await pressed("element-fire");
+    assert.equal(await p.locator('[data-medal^="element-"]').count(), 2);
+    assert.equal(await p.locator('[data-medal^="class-"]').count(), 3);
+    assert.equal(await p.locator('[data-medal^="role-"]').count(), 5);
+    const empty = await p.locator("#medal-cards .medal").nth(1).innerHTML();
+    // The keyboard reaches the choices, and a failed answer changes nothing.
+    assert.equal(
+      await p.evaluate(() => document.activeElement.dataset.medal),
+      "element-fire",
+    );
+    await p.route("**/api/pinmon/element*", (route) => route.abort(), {
+      times: 1,
+    });
+    await p.keyboard.press("ArrowRight");
+    await p.keyboard.press("Enter");
+    await p.locator("#medal-status", { hasText: "Try again" }).waitFor();
+    assert.equal(await art(p), fire);
+    await medal("element-water").click();
+    await pressed("element-water");
+    assert.equal(row().element, "water");
+    const [offer] = await p.evaluate(() => snapshot.classes);
+    await medal("class-" + offer).click();
+    await pressed("class-" + offer);
+    await medal("role-mid").click();
+    await pressed("role-mid");
+    assert.notEqual(
+      await p.locator("#medal-cards .medal").nth(1).innerHTML(),
+      empty,
+    );
+    if (process.env.SHOTS) {
+      await p.screenshot({ path: process.env.SHOTS + "/medals.png" });
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.screenshot({ path: process.env.SHOTS + "/medals-phone.png" });
+      await p.setViewportSize({ width: 1280, height: 720 });
+    }
+    await p.keyboard.press("Escape");
+    // The header, the games and the planet show the new color.
+    const water = await art(p);
+    assert.notEqual(water, fire);
+    await p.reload();
+    await p.waitForFunction(() => snapshot?.origin?.element === "water");
+    assert.equal(await art(p), water);
+
+    // A match skill sits on the head, and can move to the legs.
+    await p.evaluate(() => openSkills());
+    const skill = (key) => p.locator(`#perks [data-skill="${key}"]`);
+    await skill("puddle").click();
+    await skill("place-head").filter({ hasText: "Puddle" }).waitFor();
+    assert.notEqual(await art(p), water);
+    await skill("place-head").click();
+    await skill("place-legs").click();
+    await skill("place-legs").filter({ hasText: "Puddle" }).waitFor();
+    await skill("place-head").filter({ hasText: "Free" }).waitFor();
+    if (process.env.SHOTS) {
+      await skill("place-legs").scrollIntoViewIfNeeded();
+      await p.screenshot({ path: process.env.SHOTS + "/places.png" });
+    }
+    const placed = await art(p);
+    await p.reload();
+    await p.waitForFunction(() => snapshot?.skills);
+    assert.deepEqual(await p.evaluate(() => skillView().equipped), [
+      ...["", "", "", "puddle"],
+    ]);
+    assert.equal(await art(p), placed);
     await p.context().close();
 
-    // A new player sees an egg until the first sync, then it hatches.
+    // A new player sees a capsule until the first sync, then it opens.
     seed(2, null);
-    welcomePlayer(db, "github:2", 1300000000000);
+    rememberOrigin(db, "github:2", 1300000000000);
     p = await open(2, "", {}, () => {
       const real = window.fetch;
       // This server has no data token, so it cannot say that a sync waits.
@@ -805,29 +813,43 @@ try {
         return Response.json({ ...(await response.json()), state: "queued" });
       };
     });
-    await p.waitForFunction(() => snapshot && isEgg());
-    const shell = await p.evaluate(() => poseArt(currentStage));
-    assert.equal(await p.evaluate(() => pinmonPicture.egg(eggGenes())), shell);
+    await p.waitForFunction(() => snapshot && inCapsule());
+    const shell = await art(p);
+    assert.equal(
+      await p.evaluate(() => pinmonPicture.capsule(capsuleGenes())),
+      shell,
+    );
+    await p.evaluate(() => avatar.click());
+    await p.locator("main dialog p", { hasText: "is inside" }).waitFor();
+    await p.keyboard.press("Escape");
     seed(2, 600);
-    await p.locator("#evolution .rank", { hasText: "EGG" }).waitFor();
-    await p.locator("#evolution button", { hasText: "Continue" }).waitFor({
-      timeout: 12000,
-    });
+    await p.locator("#evolution .rank", { hasText: "CAPSULE" }).waitFor();
+    await done(p).waitFor({ timeout: 12000 });
     assert.equal(await p.locator("#form-name").innerText(), "Silver");
-    await p.locator("#evolution button").click();
-    assert.notEqual(await p.evaluate(() => poseArt(currentStage)), shell);
-    assert.equal(await p.evaluate(() => hatchery.open), false);
-    // A nickname has no egg.
+    await done(p).click();
+    assert.notEqual(await art(p), shell);
+    await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => evolution.open), false);
+
+    // A nickname has the starter robot and may pick a role.
     db.exec("INSERT INTO profiles VALUES('nickname:ana','ana')");
     db.prepare("INSERT INTO sessions(hash,profile,expires) VALUES(?,?,?)").run(
       createHash("sha256").update("3").digest("hex"),
       "nickname:ana",
       Date.now() + 100000,
     );
-    const guest = await open(3);
-    await guest.waitForFunction(() => snapshot);
-    await egg(guest);
-    await guest.locator("main dialog p", { hasText: "Sign in" }).waitFor();
+    p = await open(3);
+    await p.waitForFunction(() => snapshot);
+    assert.equal(await art(p), await p.evaluate(() => pinmonLook.of(0, null)));
+    await p.evaluate(() => openMedals());
+    await p
+      .locator("#medal-cards", { hasText: "Sign in with GitHub" })
+      .waitFor();
+    await medal("role-top").click();
+    await pressed("role-top");
+    await p.reload();
+    await p.waitForFunction(() => snapshot);
+    assert.equal(await p.evaluate(() => medalSummary()), "Top");
   }
   // One GitHub account in two browsers.
   async function onlineJourney() {
@@ -839,7 +861,7 @@ try {
     const evolved = evolution();
     const enter = async () => {
       const page = await open(7);
-      await page.waitForFunction(() => routes.length && currentStage === 1);
+      await page.waitForFunction(() => routes.length && currentStage === 2);
       return page;
     };
     // Changes the pet as Tamagotchi would, without the online copy knowing.
@@ -1022,7 +1044,7 @@ try {
     seed(1, 1673.5);
     db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const p = await open(1);
-    await p.waitForFunction(() => currentStage === 1);
+    await p.waitForFunction(() => currentStage === 2);
     async function explore(page) {
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowDown");
@@ -1202,7 +1224,7 @@ try {
         'width="48" height="48" ',
         "",
       ),
-      await p.evaluate(() => poseArt(1)),
+      await p.evaluate(() => poseArt(2, "idle", "front")),
     );
     const saves = () =>
       game().evaluate(async () => {
@@ -1231,36 +1253,23 @@ try {
       art,
       11,
     ]);
-    // A hatched pinmon reaches the header, both games and the planet. Players
-    // cannot hatch one yet, so the answer of the server is changed here.
-    const hatched = await open(1, "", {}, () => {
-      const real = window.fetch;
-      window.fetch = async (...args) => {
-        const response = await real(...args);
-        if (args[0] !== "/api/pinmon") return response;
-        const data = await response.json();
-        data.origin = {
-          ...{ id: 1, created: 1767225600000 },
-          ...{ elements: ["water"], polyglot: false, hatched: true },
-        };
-        return Response.json(data);
-      };
-    });
-    await hatched.waitForFunction(() => snapshot?.origin?.hatched);
-    const drawn = await hatched.evaluate(() => poseArt(currentStage));
+    // The robot reaches the header, both games and the planet.
+    const robot = await open(1);
+    await robot.waitForFunction(() => snapshot?.origin?.created);
+    const drawn = await robot.evaluate(() => poseArt(currentStage));
     assert.match(drawn, /viewBox="0 0 96 96"/);
     assert.equal(
-      await hatched.evaluate(() => avatar.querySelector("svg").children.length),
+      await robot.evaluate(() => avatar.querySelector("svg").children.length),
       drawn.split("<path").length - 1,
     );
-    const front = await hatched.evaluate(() =>
+    const front = await robot.evaluate(() =>
       poseArt(currentStage, "idle", "front"),
     );
     assert.notEqual(front, drawn);
     for (const name of ["tamagotchi", "skyrunner"]) {
-      await hatched.evaluate((name) => (location.hash = name), name);
+      await robot.evaluate((name) => (location.hash = name), name);
       const image = await (name === "skyrunner"
-        ? hatched
+        ? robot
             .waitForFunction(() =>
               document
                 .querySelector("iframe")
@@ -1269,10 +1278,12 @@ try {
                 ),
             )
             .then((value) => value.jsonValue())
-        : hatched
+        : robot
             .frameLocator("iframe")
             .locator("#pet image")
             .getAttribute("href"));
+      if (process.env.SHOTS)
+        await robot.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
       assert.equal(
         decodeURIComponent(image.slice(image.indexOf(",") + 1)).replace(
           'width="48" height="48" ',
@@ -1281,10 +1292,14 @@ try {
         front,
       );
     }
-    await hatched.evaluate(() => (location.hash = ""));
-    await hatched.evaluate(() => openWorld());
-    await hatched.waitForFunction(() => planetOpen());
-    await hatched.context().close();
+    await robot.evaluate(() => (location.hash = ""));
+    await robot.evaluate(() => openWorld());
+    await robot.waitForFunction(() => planetOpen());
+    if (process.env.SHOTS) {
+      await robot.waitForTimeout(400);
+      await robot.screenshot({ path: process.env.SHOTS + "/planet.png" });
+    }
+    await robot.context().close();
     async function runRoute(page) {
       const frame = page.frameLocator("iframe");
       await frame.locator("#route").waitFor();
@@ -1451,7 +1466,7 @@ try {
     seed(6, 600);
     db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const first = await open(6);
-    await first.waitForFunction(() => routes.length && currentStage === 1);
+    await first.waitForFunction(() => routes.length && currentStage === 2);
     await first.evaluate(() => openMemory());
     await first.locator("#memory article").waitFor();
     assert.equal(await first.locator("#memory-save").isDisabled(), true);
@@ -1473,7 +1488,7 @@ try {
     const bytes = Buffer.from(sealed.split(".")[1], "base64url");
     for (const seen of [sealed, bytes.toString("latin1")])
       assert.doesNotMatch(seen, /tester6|"999"/);
-    const formArt = await first.evaluate(() => poseArt(1));
+    const formArt = await first.evaluate(() => poseArt(2));
 
     const second = await open(3, "", {
       viewport: { width: 390, height: 844 },
@@ -1503,7 +1518,7 @@ try {
     assert.deepEqual(await getSave(second), [42, ["888", "999"], 300]);
     // The nickname shows the evolved form from the card, even after a reload.
     await second.reload();
-    await second.waitForFunction(() => currentStage === 1);
+    await second.waitForFunction(() => currentStage === 2);
     assert.equal(await second.evaluate(() => poseArt(currentStage)), formArt);
     await second.locator("#avatar").tap();
     await second.locator("#form-name").filter({ hasText: "Silver" }).waitFor();
@@ -1560,7 +1575,7 @@ try {
     seed(5, 600);
     db.exec("UPDATE rank_history SET revealed_at=earned_at");
     const leaving = await open(5);
-    await leaving.waitForFunction(() => currentStage === 1);
+    await leaving.waitForFunction(() => currentStage === 2);
     await leaving.evaluate(async () => {
       localStorage["pingoBest:github:5"] = 7;
       localStorage["pingoBest:github:6"] = 8;

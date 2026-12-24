@@ -1,4 +1,4 @@
-import { deriveGenetics } from "./evolution/genetics.mjs";
+import { pinmonArmor } from "./pinmon-core/index.mjs";
 import { offerClasses } from "./evolution/habits.mjs";
 import { languageTraits } from "./evolution/progression.mjs";
 import {
@@ -40,9 +40,7 @@ export function createSync(db, client, now = Date.now) {
   );
   const defer = db.prepare("UPDATE github_pause SET until=?");
   let active = null;
-  const pet = db.prepare(
-    "SELECT best_half_xp,genetics_version FROM pinmons WHERE profile=?",
-  );
+  const pet = db.prepare("SELECT best_half_xp FROM pinmons WHERE profile=?");
   const rewards = db.prepare(
     "SELECT reward,unlocked_at AS unlockedAt FROM unlocks WHERE profile=? ORDER BY unlocked_at,reward",
   );
@@ -73,24 +71,12 @@ export function createSync(db, client, now = Date.now) {
     // complete sync. Fall back to the evaluator for legacy byte-only data.
     const languages = data ? (data.languages ?? evaluate(data).languages) : [];
     const traits = data ? languageTraits(languages) : null;
-    const genetics =
-      stored && traits
-        ? deriveGenetics(
-            Number(profile.slice(7)),
-            stored.genetics_version,
-            traits,
-          )
-        : null;
-    const unlocks = verified ? rewards.all(profile) : [];
-    const origin = verified ? readOrigin(db, profile) : null;
     return {
       ...status(profile, row, data),
       verified,
-      // What a generated pinmon is drawn from.
-      origin: origin && {
-        ...origin,
-        polyglot: unlocks.some(({ reward }) => reward === "languages-10"),
-      },
+      // What a pinmon is drawn from, with its skills.
+      origin: verified ? readOrigin(db, profile) : null,
+      armor: data ? { ...pinmonArmor.pick(languages) } : null,
       sparks: verified ? readSparks(db, profile, now()) : null,
       skills: verified ? readSkills(db, profile, now()) : null,
       // The classes that this activity offers. Nicknames choose in their browser.
@@ -108,11 +94,10 @@ export function createSync(db, client, now = Date.now) {
         share,
       })),
       traits,
-      genetics,
       history: verified ? history.all(profile) : [],
       readmeChecked:
         data?.hasProfile !== true || typeof data?.hasReadme === "boolean",
-      unlocks,
+      unlocks: verified ? rewards.all(profile) : [],
     };
   }
   function status(

@@ -1,6 +1,6 @@
 # Pinmon evolution and language atlas
 
-All pinmons descend from the same pixel creature. A player's history changes its appearance and the routes it discovers. Every combination of languages can reach the last rank. No single language or trait is required.
+Every pinmon is a robot. A player's history changes its appearance and the routes it discovers. Every combination of languages can reach the last rank. No single language or trait is required.
 
 ## What works now
 
@@ -39,8 +39,8 @@ Award 5 per public owned non-fork repository, 15 per received star, 0.5 per life
 
 ## Genetics and travel plan
 
-- Keep the ancestor's recognizable eyes and silhouette. Seed permanent markings from the numeric GitHub ID. Use all languages in proportion to bytes. Split each language's contribution evenly among its distinct paradigms, and separately among its types. Missing tags contribute to a neutral pool. Recompute accents on a complete refresh without replacing the creature.
-- Use paradigms for movement effects, types for markings, and creation decades for scenery. Show designers, developers and creators as separate credits in the atlas. Use extensions in collectible matching puzzles. Display source links in the entry details.
+- Seed a permanent robot skeleton from the numeric GitHub ID and the account date. Use all languages in proportion to bytes. Split each language's contribution evenly among its distinct paradigms, and separately among its types. Missing tags contribute to a neutral pool. Choose the armor again on a complete refresh without replacing the skeleton.
+- Use paradigms for elements and movement effects, languages for armor, and creation decades for scenery. Show designers, developers and creators as separate credits in the atlas. Use extensions in collectible matching puzzles. Display source links in the entry details.
 - Start with one Skyrunner route. A concurrent trait can leave two echo trails, a functional trait can repeat the previous landing's light pattern. A mixed pinmon shows both in proportion. Keep jump height and scoring identical for everyone. An untagged language gets the ancestor's glow.
 - Build travel links from explicit influence relationships. Match only unique targets, combine reciprocal evidence, and guard against cycles. Offer a common route to every game even when no influence data exists. Completing a route unlocks a postcard in the hub. Avoid attributing influence based only on a shared creator.
 - Test equal XP across different language mixes, first sync for an established account, cross-repo commit credit, private-data exclusion, retries, stale snapshots, multi-stage jumps, renames, and stable markings across devices. Verify missing metadata never blocks travel.
