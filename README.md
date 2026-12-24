@@ -145,8 +145,13 @@ Run `node --test storage.test.mjs` to exercise migration and crash recovery.
 
 ## Sparks and levels
 
-Not shown to players yet. `sparks.js` holds the rules, and the server keeps the
-numbers of verified players.
+`sparks.js` holds the rules. The server keeps the numbers of verified players.
+A nickname has only the free Sparks, kept in its browser, and they are not part
+of a Memory Card. `energy.js` shows them under pinmon → **Sparks** and spends them
+for the games. A game defines `setSparks(view, take)`, and `take()` resolves to the
+new numbers, or null without a Spark. Tamagotchi feeds a Spark to the pet.
+Skyrunner lights one for a climb with a golden trail, which never helps the score.
+The care level comes from Tamagotchi's own XP and stays apart.
 
 - A sync gives one Spark for each new public commit, up to 10 a day, for at most
   30 days at once. Unused ones add up. What is over the limit is lost. Commits
@@ -160,7 +165,8 @@ numbers of verified players.
   random receipt for each spend and repeats it when it retries, so a Spark is
   never spent twice. It answers 402 when there are none left.
 
-Run `node --test sparks.test.mjs`.
+Run `node --test sparks.test.mjs`, and `node games.browser.mjs sparks` for both
+games (port 18761).
 
 ## Pinmon API
 

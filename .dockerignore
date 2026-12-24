@@ -19,6 +19,7 @@ pinmon-core/**
 !postcards.js
 !card.js
 !sparks.js
+!energy.js
 !memory.js
 !online.js
 !sharing.mjs

@@ -170,7 +170,7 @@ GitHub gives the fuel, playing makes the pinmon grow. This will replace the rule
 Ranks start at level 30 (Iron), 55 (Silver), 70 (Gold), 110 (Platinum), 200 (Diamond) and 350 (Master), and never go down. The five bodies stay: Unranked and Iron use Intern, Silver and Gold use Junior, Platinum uses Mid-level, Diamond uses Senior and Master uses Specialist. Current players start at the first level of their stage.
 
 1. [x] 16.1 Count Sparks and levels on the server. The rules are in `sparks.js`.
-2. [ ] 16.2 Spend Sparks in the Tamagotchi and Skyrunner, and show them in the menu. Nicknames use only the free ones, saved in their browser.
+2. [x] 16.2 Spend Sparks in the Tamagotchi and Skyrunner, and show them in the menu. Nicknames use only the free ones, saved in their browser.
 3. [ ] 16.3 Ranks replace stages everywhere.
 4. [ ] 16.4 One skill tree for all games: element, class, role and care. A point every 5 levels until 350, and four skills in a match.
 5. [ ] 16.5 Twelve classes, offered from GitHub habits and picked at Silver, and five roles chosen freely.

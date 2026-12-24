@@ -5,9 +5,6 @@ function refresh() {
   function display(name, pet) {
     if (current !== revision) return;
     el("profile").textContent = name;
-    el("level").textContent = "pinmon · Lv " + (1 + Math.floor(pet.xp / 5));
-    el("xp").textContent = (pet.xp % 5) + " / 5 XP to next level";
-    document.querySelector("progress").value = pet.xp % 5;
     el("inventory").textContent =
       pet.food + " snacks · " + pet.points + " skill pts";
     updatePet(pet);
@@ -16,9 +13,7 @@ function refresh() {
     if (current !== revision) return;
     el("profile").textContent = "Save unavailable";
     updatePet(null);
-    el("level").textContent = "pinmon";
-    el("xp").textContent = el("inventory").textContent = "";
-    document.querySelector("progress").value = 0;
+    el("inventory").textContent = "";
   }
   el("record").textContent = "Record unavailable";
   try {
@@ -94,6 +89,7 @@ function route() {
   document.querySelector("iframe")?.remove();
   if (!playing) {
     refresh();
+    showSparks();
     syncOnline();
     if (returning)
       q("section [aria-current=true]").focus({ preventScroll: true });
@@ -115,6 +111,7 @@ function route() {
   frame.onload = () => {
     frame.contentWindow.focus();
     shareAppearance();
+    showSparks();
     if (game === "skyrunner") offerRoutes(frame);
   };
   el("game").append(frame);
@@ -287,12 +284,16 @@ async function loadSync(action = "status") {
     const data = await res.json();
     if (current !== syncRequest) return;
     if (action === "ensure") return loadSync();
+    // An answer from before the last spend must not bring that Spark back.
+    if (snapshot?.sparks?.spent > data.sparks?.spent)
+      data.sparks = snapshot.sparks;
     snapshot = data;
     carryForm(snapshot);
     updateAvatar(
       Math.max(0, forms.indexOf((snapshot.earned ?? snapshot.carried)?.stage)),
     );
     shareAppearance();
+    showSparks();
     checkReveal();
   } catch {
     if (current !== syncRequest) return;

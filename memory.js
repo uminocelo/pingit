@@ -154,7 +154,7 @@ function memoryTile(title, card, mine = false) {
         : pinmonArt.svg(0);
   const { pet, best } = card;
   tile.querySelector("strong").textContent = pet
-    ? "pinmon · Lv " + (1 + Math.floor(pet.xp / 5))
+    ? "Care level " + (1 + Math.floor(pet.xp / 5))
     : "No pet yet";
   const form = card.look?.stage ?? (mine ? forms[currentStage] : null);
   tile.querySelector("p").textContent = [

@@ -23,7 +23,7 @@ const spend = (db, at, receipt = "receipt-" + receipts++) =>
 
 test("a level starts at the agreed number of Sparks, without an end", () => {
   assert.deepEqual(
-    [1, 30, 55, 70, 110, 200, 350].map(sparks.cost),
+    sparks.ranks.map(([, level]) => sparks.cost(level)),
     [0, 70, 233, 377, 931, 3077, 9423],
   );
   for (let level = 2; level < 3000; level++) {

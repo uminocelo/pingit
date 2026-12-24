@@ -11,6 +11,16 @@ const pingitSparks = (() => {
   // no last level.
   const cost = (level) => Math.ceil((level * level - 1) / 13);
   const level = (spent) => Math.floor(Math.sqrt(1 + 13 * spent));
+  // Each rank and the level it starts at. A rank is never lost.
+  const ranks = [
+    ["Unranked", 1],
+    ["Iron", 30],
+    ["Silver", 55],
+    ["Gold", 70],
+    ["Platinum", 110],
+    ["Diamond", 200],
+    ["Master", 350],
+  ];
   const start = () => ({
     commits: null, // Most public commits seen so far. Null before a sync.
     day: 0, // Last day that a sync paid for, and how much of it is used.
@@ -80,6 +90,18 @@ const pingitSparks = (() => {
       needed: cost(now + 1) - cost(now),
     };
   }
-  return { daily, free, away, day, cost, level, start, earn, spend, view };
+  return {
+    daily,
+    free,
+    away,
+    ranks,
+    day,
+    cost,
+    level,
+    start,
+    earn,
+    spend,
+    view,
+  };
 })();
 if (typeof module !== "undefined") module.exports = pingitSparks;

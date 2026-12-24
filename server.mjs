@@ -84,7 +84,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js look.js reveal.js hatch.js journal.js planet.js world.js atlas-planet.js badges.js postcards.js card.js sparks.js energy.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pinmon-core/", "math.js body.js genes.js creature.js picture.js");
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");

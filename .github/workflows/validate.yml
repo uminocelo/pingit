@@ -71,5 +71,7 @@ jobs:
           if [[ -f online.js ]]; then node games.browser.mjs online || online=$?; fi
           hatch=0
           if [[ -f hatch.js ]]; then node games.browser.mjs hatch || hatch=$?; fi
+          sparks=0
+          if [[ -f energy.js ]]; then node games.browser.mjs sparks || sparks=$?; fi
           wait "$main"
-          exit "$((controller || online || hatch))"
+          exit "$((controller || online || hatch || sparks))"
