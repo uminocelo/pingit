@@ -143,6 +143,7 @@ Depends on M2 and M3. Keep standalone game behavior working and update the paren
 2. [ ] 14.2 Agree on the options and how often each appears, after the owner has tried the generator.
 3. [ ] 14.3 Decide what happens to pinmons that already exist, and how menus, games and Memory Cards show new bodies.
 4. [ ] 14.4 Save the seed and first login with the profile, and switch players to recipe 2.
+5. [ ] 14.5 Elements that grow: the languages at first login set the first element for good, and later languages add more. None is ever lost. Agree on when an element is learned, then save the list with the profile. Later mechanics may use elements and their combinations.
 
 ## Ideas for more games
 
