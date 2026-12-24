@@ -143,13 +143,26 @@ const pinmonBody = (() => {
   // Paint laid over a rounded box: visor, eyes, belly and markings. Side -1
   // puts it on the back.
   function decal(out, r, power, [x, y], [w, h], color, options = {}) {
-    const { lift = 0.006, round = 2, angle = 0, side = 1, fine = 1 } = options;
+    const {
+      lift = 0.006,
+      round = 2,
+      angle = 0,
+      side = 1,
+      fine = 1,
+      taper = 0,
+    } = options;
     const c = Math.cos(angle),
       s = Math.sin(angle);
+    // Follow the same taper as the shape underneath.
     const on = (px, py) => {
+      const wide = 1 - (taper * py) / r[1];
       const left =
-        1 - Math.abs(px / r[0]) ** power - Math.abs(py / r[1]) ** power;
-      return [px, py, side * r[2] * Math.max(0.0001, left) ** (1 / power)];
+        1 - Math.abs(px / r[0] / wide) ** power - Math.abs(py / r[1]) ** power;
+      return [
+        px,
+        py,
+        side * wide * r[2] * Math.max(0.0001, left) ** (1 / power),
+      ];
     };
     surface(
       out,
@@ -267,16 +280,14 @@ const pinmonBody = (() => {
     const waist = [0.2 * wide * full, 0.165 + long, 0.17 * full];
     const torso = part("torso", [0, 0.29 + long, 0]);
     blob(torso.solid, [0, 0, 0], waist, coat, 2.3, pear);
-    const belly = waist.map((v) => v * (1 + pear * 0.45));
-    belly[1] = waist[1];
     decal(
       torso.flat,
-      belly,
+      waist,
       2.3,
       [0, -0.02],
       [0.115 * wide, 0.1 + long],
       tint(coat, "#ffffff", 0.55),
-      { fine: 2 },
+      { fine: 2, taper: pear },
     );
     const neck = 0.41 + long * 2;
 
@@ -519,7 +530,7 @@ const pinmonBody = (() => {
     if (stage >= 3) {
       blob(
         torso.solid,
-        [0, -0.01, waist[2] * 0.98],
+        [0, -0.01, waist[2] + 0.008],
         [0.058, 0.05, 0.022],
         "#878cd9",
         4,
@@ -528,7 +539,7 @@ const pinmonBody = (() => {
       );
       blob(
         torso.solid,
-        [0, -0.01, waist[2] * 0.98 + 0.014],
+        [0, -0.01, waist[2] + 0.024],
         [0.036, 0.03, 0.02],
         rim,
         4,

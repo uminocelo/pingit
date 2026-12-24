@@ -88,6 +88,17 @@ test("stages add gear without losing anatomy", () => {
     assert(!names[stage - 1].includes(gear));
   }
 });
+test("the chest emblem stays in front of the belly on every body shape", () => {
+  const front = (data) => {
+    let z = -Infinity;
+    for (let k = 0; k < data.length; k += 9) z = Math.max(z, data[k + 2]);
+    return z;
+  };
+  for (const silhouette of ["compact", "pear", "broad", "tall"]) {
+    const torso = make(3, { silhouette }).find(({ name }) => name === "torso");
+    assert(front(torso.solid) > front(torso.flat) + 0.005, silhouette);
+  }
+});
 test("walking moves the legs in turn, and reduced motion stays still", () => {
   const { legL, legR } = body.pose(140, true, false);
   assert.equal(legL.turn[0], -legR.turn[0]);
