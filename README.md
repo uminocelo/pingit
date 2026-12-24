@@ -339,13 +339,28 @@ The hub and each game ship identical copies of `gamepad.js`, checked by
 
 ## Language atlas
 
-Open **Games → Language atlas** to browse five overlapping regions. Functional,
-Systems, Concurrent and Object-oriented match the catalog’s type and paradigm
-tags. Historical includes known creation dates before 1980. **All languages**
-includes every destination, even when the catalog has no tags or date.
+Open **Games → Language atlas** to walk your own pinmon around a small 3D
+planet. A road passes six stops: Functional, Systems, Concurrent,
+Object-oriented, Historical and All languages. Walk with the arrow keys, WASD,
+a stick or the D-pad, or click or tap the ground. Press Enter or A at a stop to
+browse it. **Maxi**, a firefly in an explorer's hat, looks after the planet. Talk
+to Maxi and pick a stop to be guided there.
+
+**List view** shows the same regions as plain buttons, and is used by itself if the
+browser cannot draw 3D. Reduced motion skips walking and hopping animations
+when Maxi guides you. `planet.js` draws everything with WebGL and no library.
+
+`pinmon-3d.js` gives pinmon a jointed 3D body with the same stages, colors and
+genes as the pixel art in `sprite.js`. Change both files when you add a gene or a
+stage. The paws, tail and markings on the back exist only in 3D.
+
+The regions overlap. Functional, Systems, Concurrent and Object-oriented match
+the catalog’s type and paradigm tags. Historical includes known creation dates
+before 1980. **All languages** includes every destination, even when the catalog
+has no tags or date.
 
 Search within a region, select a language and follow its influence links.
-Back restores the previous entry or search page. Arrow keys move through
+Back restores the previous entry or search page. In lists, arrow keys move through
 choices, Backspace goes back outside search, and Escape closes the atlas.
 The controller uses directional input, A to select and B to return.
 The signed-in directory at `GET /api/atlas?regions` uses the bundled catalog.

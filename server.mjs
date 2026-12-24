@@ -80,7 +80,7 @@ function add(dir, names) {
 }
 add(
   "/",
-  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js world.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
+  "index.html menu.css gamepad.js menu.js sprite.js reveal.js journal.js planet.js pinmon-3d.js world.js atlas-planet.js badges.js postcards.js card.js memory.js online.js publish.js removal.js hub.js",
 );
 add("/pingo-tamagotchi/", "index.html style.css gamepad.js game.js app.js");
 add("/pingo-skyrunner/", "index.html style.css gamepad.js game.js physics.js");

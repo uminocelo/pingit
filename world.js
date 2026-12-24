@@ -27,6 +27,7 @@ function worldButton(text, action) {
 }
 function screenTitle(text) {
   worldRequest?.abort();
+  leavePlanet();
   worldBody.replaceChildren();
   worldTitle.textContent = text;
   q("#world-back").hidden = !region;
@@ -65,6 +66,8 @@ function openWorld() {
       },
       openWorld,
     );
+  const drawn = wantsPlanet() && showPlanet();
+  if (drawn) return;
   const grid = element("div", "");
   grid.className = "world-grid";
   for (const [name, caption, mark, color] of regions) {
@@ -81,6 +84,8 @@ function openWorld() {
     grid.append(button);
   }
   worldBody.append(grid);
+  if (!wantsPlanet())
+    worldBody.append(worldButton("Planet view", () => chooseAtlas("planet")));
 }
 function members(name) {
   return name === "All languages"
@@ -202,6 +207,7 @@ function worldBack() {
 q("#world-back").onclick = worldBack;
 q("#world-close").onclick = () => world.close();
 world.onclose = () => {
+  leavePlanet();
   worldRequest?.abort();
   if (active) {
     q("section [aria-current=true]").focus({ preventScroll: true });
@@ -209,6 +215,7 @@ world.onclose = () => {
   }
 };
 function worldInput(x, y, confirm, back) {
+  if (planetOpen()) return planetPress(x, y, confirm, back);
   const items = [
     ...worldBody.querySelectorAll("button:not(:disabled):not([hidden]),a"),
   ];
