@@ -1,10 +1,12 @@
-import { pinmonArmor } from "./pinmon-core/index.mjs";
+import { pinmonArmor, pinmonPieces } from "./pinmon-core/index.mjs";
 import { offerClasses } from "./evolution/habits.mjs";
 import { languageTraits } from "./evolution/progression.mjs";
 import {
   languageCache,
   migrate,
   readOrigin,
+  readOutfit,
+  readPieces,
   readSkills,
   readSparks,
   saveSnapshot,
@@ -77,6 +79,12 @@ export function createSync(db, client, now = Date.now) {
       // What a pinmon is drawn from, with its skills.
       origin: verified ? readOrigin(db, profile) : null,
       armor: data ? { ...pinmonArmor.pick(languages) } : null,
+      // What the player can wear, and what they chose. A nickname chooses in
+      // its browser, among the pieces of its languages.
+      pieces: verified
+        ? readPieces(db, profile)
+        : pinmonPieces.starter(pinmonArmor.strongest(languages)),
+      outfit: verified ? readOutfit(db, profile) : null,
       sparks: verified ? readSparks(db, profile, now()) : null,
       skills: verified ? readSkills(db, profile, now()) : null,
       // The classes that this activity offers. Nicknames choose in their browser.

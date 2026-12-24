@@ -130,18 +130,7 @@ function renderReport() {
       "Elements",
       origin?.elements.map(capital).join(" · ") || "None yet",
     );
-    if (snapshot.armor)
-      reportLine(
-        "Armor",
-        ["head", "arms", "legs"]
-          .map(
-            (part) =>
-              capital(part) +
-              " " +
-              pinmonArmor.families[snapshot.armor[part]].name,
-          )
-          .join(" · "),
-      );
+    reportLine("Armor", armorSummary());
     for (const [pool, text] of [
       ["types", "Language types."],
       ["paradigms", "Programming paradigms teach the elements."],

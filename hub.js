@@ -102,6 +102,7 @@ function route() {
   if (gallery.open) gallery.close();
   if (memory.open) memory.close();
   if (medalCase.open) medalCase.close();
+  if (wardrobe.open) wardrobe.close();
   if (world.open) world.close();
   if (journal.open) journal.close();
   if (evolution.open) evolution.close("defer");
@@ -293,6 +294,7 @@ async function loadSync(action = "status") {
     shareSkills();
     renderSkills();
     renderMedals();
+    renderWardrobe();
     checkReveal();
   } catch {
     if (current !== syncRequest) return;

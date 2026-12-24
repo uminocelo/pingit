@@ -867,7 +867,7 @@ dialog button:disabled {
   }
 }
 
-:is(#badges, #skills, #medal-case) {
+:is(#badges, #skills, #medal-case, #wardrobe) {
   width: min(760px, 94vw);
   max-width: 94vw;
   max-height: 90dvh;
@@ -894,6 +894,7 @@ dialog button:disabled {
 }
 #badge-status,
 #medal-status,
+#wardrobe-status,
 #skill-status {
   margin: 0 0 16px;
   color: #e0ddf8;
@@ -1022,6 +1023,76 @@ dialog button:disabled {
   outline: 2px solid white;
   outline-offset: 2px;
 }
+/* The robot stands between the places that it can wear armor on. */
+#stand {
+  display: grid;
+  grid-template: repeat(4, auto) / 1fr minmax(0, 270px) 1fr;
+  grid-auto-flow: column;
+  gap: 8px 12px;
+}
+#mannequin {
+  grid-area: 1 / 2 / 5 / 3;
+  align-self: center;
+}
+#mannequin svg {
+  display: block;
+  width: 100%;
+  transform: scale(1.35);
+  filter: drop-shadow(0 8px 10px #0b082b77);
+}
+:is(#stand, #pieces) button {
+  margin: 0;
+  border: 1px solid #ffffff20;
+  border-radius: 13px;
+  background: #1918329e;
+  text-align: left;
+}
+#stand button {
+  padding: 8px 12px;
+}
+:is(#stand, #pieces) button[aria-pressed="true"] {
+  background: #284358;
+  border-color: #81ffe4;
+}
+:is(#stand, #pieces) button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+:is(#stand, #pieces) :is(b, small) {
+  display: block;
+}
+:is(#stand, #pieces) b {
+  font-size: 15px;
+}
+:is(#stand, #pieces) small {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #dfdcf7;
+}
+#place-title {
+  margin: 18px 0 10px;
+  font-size: 17px;
+}
+#pieces {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+#pieces button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+}
+#pieces button[aria-disabled="true"] {
+  cursor: default;
+}
+#pieces svg {
+  width: 64px;
+  height: 64px;
+}
 #skill-goals {
   margin: 8px 0 0;
   padding-left: 20px;
@@ -1049,11 +1120,21 @@ dialog button:disabled {
   width: 23px;
 }
 @media (max-width: 620px) {
-  :is(#badges, #skills, #medal-case) {
+  :is(#badges, #skills, #medal-case, #wardrobe) {
     padding: 0 12px 14px;
   }
   #medal-cards {
     grid-template-columns: 1fr;
+  }
+  #stand {
+    grid-template-columns: 1fr minmax(0, 130px) 1fr;
+    gap: 6px;
+  }
+  #stand button {
+    padding: 6px 8px;
+  }
+  #pieces {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   #medal-cards .medal {
     width: 130px;

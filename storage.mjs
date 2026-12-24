@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
 import { routes } from "./evolution/atlas.mjs";
-import { pinmonElements } from "./pinmon-core/index.mjs";
+import {
+  pinmonArmor,
+  pinmonElements,
+  pinmonPieces,
+} from "./pinmon-core/index.mjs";
 import sparks from "./sparks.js";
 import skills from "./skills.js";
 
@@ -104,7 +108,7 @@ export function readOrigin(db, profile) {
     : null;
 }
 // The rank decides how many elements fit.
-function learnElements(db, profile, { languages, created }) {
+function learnElements(db, profile, { languages, created }, now) {
   if (!profile.startsWith("github:")) return;
   rememberOrigin(db, profile, created);
   if (!languages) return;
@@ -116,6 +120,37 @@ function learnElements(db, profile, { languages, created }) {
       JSON.stringify(learned),
       profile,
     );
+  givePieces(db, profile, languages, learned, now);
+}
+// Players keep every piece they got, even when their languages change.
+function givePieces(db, profile, languages, elements, now) {
+  const give = db.prepare(
+    "INSERT INTO pieces VALUES(?,?,?) ON CONFLICT(profile,piece) DO NOTHING",
+  );
+  for (const id of pinmonPieces.starter(
+    pinmonArmor.strongest(languages),
+    elements,
+  ))
+    give.run(profile, id, now);
+}
+export const readPieces = (db, profile) =>
+  db
+    .prepare("SELECT piece FROM pieces WHERE profile=? ORDER BY rowid")
+    .all(profile)
+    .map(({ piece }) => piece);
+export const readOutfit = (db, profile) =>
+  JSON.parse(
+    db.prepare("SELECT worn FROM outfits WHERE profile=?").get(profile)?.worn ??
+      "{}",
+  );
+// Replaces the whole outfit. Places that it leaves out are automatic.
+export function chooseOutfit(db, profile, outfit) {
+  if (!pinmonPieces.allowed(outfit, readPieces(db, profile))) return false;
+  db.prepare("INSERT OR REPLACE INTO outfits VALUES(?,?)").run(
+    profile,
+    JSON.stringify(outfit),
+  );
+  return true;
 }
 
 const sparkFields = Object.keys(sparks.start());
@@ -179,7 +214,7 @@ export function spendSpark(db, profile, game, receipt, now = Date.now()) {
       const synced = db
         .prepare("SELECT snapshot FROM public_snapshots WHERE profile=?")
         .get(profile);
-      if (synced) learnElements(db, profile, JSON.parse(synced.snapshot));
+      if (synced) learnElements(db, profile, JSON.parse(synced.snapshot), now);
     }
     result = {
       ...readSparks(db, profile, now),
@@ -468,6 +503,36 @@ const migrations = [
  UPDATE origins SET met=0 WHERE profile IN (SELECT profile FROM pinmons);
  ALTER TABLE origins DROP COLUMN choice;
  ALTER TABLE pinmons DROP COLUMN genetics_version;`),
+  // The armor that players own and wear. Everyone starts with the pieces of
+  // their languages and elements.
+  (db) => {
+    db.exec(`CREATE TABLE pieces(
+      profile TEXT NOT NULL REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      piece TEXT NOT NULL,
+      got_at INTEGER NOT NULL,
+      PRIMARY KEY(profile,piece)
+    ) STRICT;
+    CREATE TABLE outfits(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      worn TEXT NOT NULL CHECK(json_valid(worn))
+    ) STRICT;`);
+    for (const { profile, synced, snapshot } of db
+      .prepare(
+        "SELECT profile,synced,snapshot FROM public_snapshots WHERE profile LIKE 'github:%'",
+      )
+      .all()) {
+      // The oldest snapshots only have the bytes of each language.
+      const { languageBytes, languages } = JSON.parse(snapshot);
+      const code =
+        languages ??
+        Object.entries(languageBytes ?? {}).map(([name, bytes]) => ({
+          name,
+          bytes,
+        }));
+      const { elements } = readOrigin(db, profile) ?? { elements: [] };
+      givePieces(db, profile, code, elements, synced);
+    }
+  },
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -580,6 +645,8 @@ function erase(db, profile) {
     "sparks",
     "spark_spends",
     "skills",
+    "pieces",
+    "outfits",
   ])
     db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
   db.prepare("DELETE FROM profiles WHERE id=?").run(profile);
@@ -679,7 +746,7 @@ export function saveSnapshot(db, profile, snapshot, synced) {
     keepBest(db, profile, snapshot.total, synced);
     recordRanks(db, profile, synced);
     awardBadges(db, profile, snapshot, synced);
-    learnElements(db, profile, snapshot);
+    learnElements(db, profile, snapshot, synced);
     earnSparks(db, profile, snapshot, synced);
     db.prepare(
       "UPDATE evolution_cache SET due=NULL,attempts=0,failure=NULL WHERE profile=?",

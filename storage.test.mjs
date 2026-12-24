@@ -9,8 +9,12 @@ import {
   migrate,
   onlineSaves,
   chooseElement,
+  chooseOutfit,
+  deleteProfile,
   meetRobot,
   readOrigin,
+  readOutfit,
+  readPieces,
   readSparks,
   rememberOrigin,
   saveSnapshot,
@@ -229,7 +233,7 @@ test("verified cosmetics cross exact thresholds once and survive lower snapshots
       stars: 99,
       hasProfile: true,
       publicCommits: 999,
-      languages: Array(9).fill({}),
+      languages: Array(9).fill({ name: "Go", bytes: 1 }),
     };
     save(below, 1);
     const full = {
@@ -238,7 +242,7 @@ test("verified cosmetics cross exact thresholds once and survive lower snapshots
       hasPages: true,
       hasReadme: true,
       publicCommits: 1000,
-      languages: Array(10).fill({}),
+      languages: Array(10).fill({ name: "Go", bytes: 1 }),
     };
     save(full, 2, "nickname:dev");
     assert.deepEqual(rewards(), []);
@@ -313,6 +317,7 @@ test("players from before meet their robot once, and new ones already know it", 
  INSERT INTO pinmons(profile,best_half_xp,created_at) VALUES('github:1',9,1),('github:2',9,1);
  INSERT INTO origins(profile,elements,created,choice) VALUES
  ('github:1','["fire"]',5,'kept'),('github:2','["wind","water"]',6,'hatched'),('github:3','[]',7,'hatched');
+ DROP TABLE pieces; DROP TABLE outfits;
  PRAGMA user_version=17;`);
   migrate(db);
   const origin = (n) => readOrigin(db, "github:" + n);
@@ -411,6 +416,7 @@ test("ranks replace stages, keep their dates and add to Sparks already spent", (
  ALTER TABLE pinmons ADD COLUMN stage TEXT NOT NULL DEFAULT '';
  CREATE TABLE stage_history(profile TEXT NOT NULL REFERENCES pinmons(profile),stage TEXT NOT NULL,
  earned_at INTEGER NOT NULL,half_xp INTEGER NOT NULL,revealed_at INTEGER,PRIMARY KEY(profile,stage)) STRICT;
+ DROP TABLE pieces; DROP TABLE outfits;
  PRAGMA user_version=14;`);
   const stages = ["Intern", "Junior", "Mid-level", "Senior", "Specialist"];
   for (const [i, stage] of stages.entries()) {
@@ -455,5 +461,58 @@ test("ranks replace stages, keep their dates and add to Sparks already spent", (
   saveSnapshot(db, "github:3", { total: 0, publicCommits: 9 }, 60);
   assert.equal(level(3), 110);
   assert.equal(history(3).length, 5);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("players start with the pieces of their languages and keep every one", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  migrate(db);
+  const id = "github:4";
+  db.exec(
+    "INSERT INTO profiles VALUES('github:4','ana'),('github:5','old'),('nickname:x','x')",
+  );
+  const sync = (name, at) =>
+    saveSnapshot(
+      db,
+      id,
+      { total: 1, created: 9, languages: [{ name, bytes: 5 }] },
+      at,
+    );
+  sync("Ruby", 100);
+  const first = readPieces(db, id);
+  assert(first.includes("head-scripting") && !first.includes("head-data"));
+  assert.deepEqual(readOutfit(db, id), {});
+  // Only owned pieces can be worn. A refused outfit changes nothing.
+  assert.equal(chooseOutfit(db, id, { head: "scripting", chest: "" }), true);
+  for (const bad of [
+    { head: "data" },
+    { tail: "" },
+    { head: "scripting", x: "y" },
+  ])
+    assert.equal(chooseOutfit(db, id, bad), false);
+  assert.deepEqual(readOutfit(db, id), { head: "scripting", chest: "" });
+  // New languages add pieces. The old ones and the outfit stay.
+  sync("SQL", 200);
+  const more = readPieces(db, id);
+  assert(more.includes("head-data"));
+  assert(first.every((piece) => more.includes(piece)));
+  assert.deepEqual(readOutfit(db, id), { head: "scripting", chest: "" });
+
+  // The database as version 18 had it. Old snapshots only have the bytes.
+  db.exec("DROP TABLE pieces; DROP TABLE outfits; PRAGMA user_version=18;");
+  db.prepare("INSERT INTO public_snapshots VALUES(?,?,?)").run(
+    ...["github:5", 50, '{"total":1,"languageBytes":{"Go":9}}'],
+  );
+  db.prepare("INSERT INTO public_snapshots VALUES(?,?,?)").run(
+    ...["nickname:x", 50, '{"total":1,"languageBytes":{"Go":9}}'],
+  );
+  migrate(db);
+  assert(readPieces(db, id).includes("head-data"));
+  assert(readPieces(db, "github:5").includes("back-systems"));
+  assert.deepEqual(readPieces(db, "nickname:x"), []);
+  chooseOutfit(db, id, { head: "data" });
+  deleteProfile(db, id);
+  assert.deepEqual([readPieces(db, id), readOutfit(db, id)], [[], {}]);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });

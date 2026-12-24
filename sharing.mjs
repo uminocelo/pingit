@@ -8,7 +8,7 @@ import skills from "./skills.js";
 // The hub's own script chooses the pinmon, so a public card shows the same one.
 const chooser = readFileSync(new URL("look.js", import.meta.url), "utf8");
 export const pinmonLook = vm.runInThisContext(
-  `({ pinmonSkeleton, pinmonArmor, pinmonPicture }, pingitSkills) => { ${chooser}\nreturn pinmonLook; }`,
+  `({ pinmonSkeleton, pinmonArmor, pinmonPieces, pinmonPicture }, pingitSkills) => { ${chooser}\nreturn pinmonLook; }`,
   { filename: "look.js" },
 )(core, skills);
 

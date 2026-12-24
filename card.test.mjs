@@ -36,6 +36,7 @@ const look = {
     element: "water",
   },
   armor: { head: "web", arms: "data", legs: "web" },
+  outfit: { head: "data", chest: "", legs: "future" },
 };
 const text = (change = {}) =>
   JSON.stringify({ ...card.make(save, now), ...change });
@@ -128,10 +129,13 @@ test("a card carries the evolved form with checked artwork values", () => {
   );
   // Older cards still open. They have no origin or armor, and may carry the
   // genes of the first pinmons.
-  const { origin, armor, ...older } = look;
+  const { origin, armor, outfit, ...older } = look;
   const genetics = { version: 1, base: { ears: "folded" } };
   const first = card.make({ ...save, look: { ...older, genetics } }, now).look;
-  assert.deepEqual(first, { ...older, origin: null, armor: null });
+  assert.deepEqual(first, {
+    ...older,
+    ...{ origin: null, armor: null, outfit: null },
+  });
   const { element, ...hatched } = { ...origin, polyglot: true, hatched: true };
   const before = card.make(
     { ...save, look: { ...older, origin: hatched } },
@@ -156,6 +160,9 @@ test("a card carries the evolved form with checked artwork values", () => {
     { armor: "web" },
     { armor: { ...armor, head: "<b>" } },
     { armor: { head: "web" } },
+    { outfit: { head: "<b>" } },
+    { outfit: { "<b>": "web" } },
+    { outfit: { head: 1 } },
     { level: 0 },
     { level: 1.5 },
     { level: "57" },

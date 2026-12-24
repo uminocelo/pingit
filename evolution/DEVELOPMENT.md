@@ -184,7 +184,15 @@ Every pinmon becomes a robot with a skeleton, armor and medals. This replaces th
 2. [x] 17.2 Armor in six language families that grows with rank and takes the color of the element.
 3. [x] 17.3 Eight places for armor, three medals and the devices that show match skills.
 4. [x] 17.4 Robots in every menu, game, card and on the planet. A Medals page, a capsule for new players and one screen that shows the change to the others.
-5. [ ] 17.5 Final checks, then customization in a plan of its own.
+5. [x] 17.5 Final checks. Safari, Firefox and phones still need a try by hand.
+
+### M18 · Customize your robot
+
+1. [x] 18.1 A list of 47 pieces. Players own those of their languages and elements for good.
+2. [x] 18.2 An Armor page to try pieces on the robot and wear them. Outfits show in the menus, games, planet and cards.
+3. [ ] 18.3 Pieces as rewards from Skyrunner, Tamagotchi and the Language atlas.
+4. [ ] 18.4 Three special sets and paints.
+5. [ ] 18.5 Final checks, then the Arena.
 
 ## Ideas for more games
 

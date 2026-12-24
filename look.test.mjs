@@ -100,3 +100,14 @@ test("the menu loads the shared scripts in their order, before it uses them", ()
   assert(scripts.indexOf("skills.js") < scripts.indexOf("look.js"));
   assert(scripts.indexOf("look.js") < scripts.indexOf("reveal.js"));
 });
+
+test("a chosen outfit replaces the automatic armor, also on public cards", () => {
+  const plain = { origin, armor: sets };
+  const dressed = { ...plain, outfit: { head: "functional", chest: "" } };
+  assert.deepEqual(look.wear(dressed).wears, {
+    ...look.wear(plain).wears,
+    ...{ head: "functional", chest: null },
+  });
+  assert.notEqual(look.of(4, dressed), look.of(4, plain));
+  assert.equal(look.of(4, { ...plain, outfit: {} }), look.of(4, plain));
+});

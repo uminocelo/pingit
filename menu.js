@@ -164,6 +164,7 @@ const groups = {
     ["Sparks", "Spark", () => sparkSummary(), () => openSparks()],
     ["Skills", "Star", () => skillSummary(), () => openSkills()],
     ["Medals", "Star", () => medalSummary(), () => openMedals()],
+    ["Armor", "Star", () => armorSummary(), () => openWardrobe()],
     [
       "Pet status",
       "Heart",
@@ -282,6 +283,7 @@ addEventListener("keydown", (e) => {
     gallery.open ||
     memory.open ||
     medalCase.open ||
+    wardrobe.open ||
     world.open
   )
     return;
@@ -333,6 +335,7 @@ setInterval(() => {
   else if (publication.open) publishInput(x, y, press.a, press.b);
   else if (gallery.open) galleryInput(x, y, press.a, press.b);
   else if (medalCase.open) medalInput(x, y, press.a, press.b);
+  else if (wardrobe.open) wardrobeInput(x, y, press.a, press.b);
   else if (memory.open) memoryInput(x, y, press.a, press.b);
   else if (skillTree.open) skillInput(x, y, press.a, press.b);
   else if (badges.open) badgeInput(x, y, press.a, press.b);

@@ -1,5 +1,5 @@
 // How a pinmon looks: a skeleton from the GitHub ID and the account date, armor
-// from the languages, and the skills it takes to a match.
+// from the languages or chosen by the player, and the skills it takes to a match.
 const pinmonLook = (() => {
   // Nicknames, and cards from before the account date was known, share one.
   const starter = pinmonSkeleton.create(
@@ -28,7 +28,11 @@ const pinmonLook = (() => {
     const equipped = look?.skills?.equipped ?? [];
     return {
       element,
-      wears: pinmonArmor.dress(look?.armor ?? plain, element),
+      // The pieces that the player chose. The other places follow the languages.
+      wears: pinmonPieces.wear(
+        pinmonArmor.dress(look?.armor ?? plain, element),
+        look?.outfit,
+      ),
       skills: Object.fromEntries(
         pingitSkills.places.flatMap(([place], i) =>
           icons.has(equipped[i]) ? [[place, icons.get(equipped[i])]] : [],
