@@ -95,7 +95,9 @@ test("fixed genes are kept, and the others make room for them", () => {
 const rank = createLanguageRanker(
   JSON.parse(read("./evolution/languages.json")),
 );
-const learn = (bytes, known) => [...genes.learn(rank(bytes), known)];
+const learn = (bytes, known, stage) => [
+  ...genes.learn(rank(bytes), known, stage),
+];
 test("languages teach the element of their paradigms", () => {
   for (const [language, expected] of Object.entries({
     ...{ C: "earth", Java: "fire", Haskell: "water" },
@@ -132,6 +134,19 @@ test("an element needs a tenth of the code or 100 KB", () => {
     "fire",
     "water",
   ]);
+});
+test("the stage limits how many elements fit", () => {
+  const all = { Java: 500, C: 400, Haskell: 300, JavaScript: 200, SQL: 190 };
+  const order = ["fire", "earth", "water", "wind", "spirit"];
+  for (const [stage, count] of [2, 2, 3, 5, 5].entries())
+    assert.deepEqual(learn(all, [], stage), order.slice(0, count));
+  // Evolving makes room for the elements that were waiting.
+  assert.deepEqual(learn(all, ["water", "spirit"], 1), ["water", "spirit"]);
+  assert.deepEqual(learn(all, ["water", "spirit"], 2), [
+    ...["water", "spirit", "fire"],
+  ]);
+  // A lower stage never takes an element away.
+  assert.deepEqual(learn(all, order, 0), order);
 });
 test("every pair of elements has its own name", () => {
   const five = genes.elements.slice(1);

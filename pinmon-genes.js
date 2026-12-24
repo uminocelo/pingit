@@ -214,9 +214,12 @@ const pinmonGenes = (() => {
   // An element is learned with a tenth of the player's code, or 100 KB of it,
   // whichever comes first.
   const enough = { share: 0.1, bytes: 100000 };
-  // Adds what the languages teach to the elements a pinmon already has. The
-  // first element stays first, and none is ever lost.
-  function learn(languages, known = []) {
+  // How many elements fit at each stage, from Intern to Specialist.
+  const room = [2, 2, 3, 5, 5];
+  // Adds what the languages teach to the elements a pinmon already has, the
+  // strongest first, while its stage has room. The first element stays first,
+  // and none is ever lost.
+  function learn(languages, known = [], stage = 0) {
     const total = languages.reduce((n, { bytes }) => n + bytes, 0);
     const main = {},
       taught = {};
@@ -233,7 +236,8 @@ const pinmonGenes = (() => {
       .sort(most(taught));
     // Any amount of code is enough for the first element.
     const first = Object.keys(main).sort(most(main)).slice(0, 1);
-    return [...new Set([...known, ...(known.length ? [] : first), ...learned])];
+    const all = new Set([...known, ...(known.length ? [] : first), ...learned]);
+    return [...all].slice(0, Math.max(known.length, room[stage]));
   }
   const blends = {
     "earth fire": "Magma",
@@ -253,7 +257,7 @@ const pinmonGenes = (() => {
       .filter((pair) => pair.split(" ").every((e) => known.includes(e)))
       .map((pair) => blends[pair]);
   return {
-    ...{ create, limits, options, agree, teaches, learn, combine },
+    ...{ create, limits, options, agree, teaches, learn, combine, room },
     elements: ["neutral", ...Object.keys(elements)],
   };
 })();
