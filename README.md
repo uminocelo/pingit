@@ -117,7 +117,7 @@ for offline coverage.
 
 ## Evolution storage
 
-Startup upgrades unversioned M1 databases to SQLite schema version 13 inside
+Startup upgrades unversioned M1 databases to SQLite schema version 14 inside
 one transaction. Version 1 adopts profiles, sessions and the sync queue.
 Version 2 moves the latest complete result for each profile to public_snapshots
 and initializes pinmons and stage_history from verified snapshots. All stages
@@ -135,13 +135,32 @@ Versions 11 to 13 add origins: the date GitHub created the account, the learned
 elements, and whether the player kept the first pinmon or hatched a new one.
 Generated pinmons are drawn from the GitHub ID and that date alone, so a player
 has the same one in every Pingit. Players from before get the date from their
-next sign-in or sync.
+next sign-in or sync. Version 14 adds Sparks and levels, described below.
 
 Successful syncs replace the latest snapshot, retain the highest XP in integer
 half-points, record new stages once and complete the queued job atomically.
 Nickname snapshots never create a pinmon. Keep a SQLite backup before updates.
 An older server needs its corresponding pre-upgrade database if rolled back.
 Run `node --test storage.test.mjs` to exercise migration and crash recovery.
+
+## Sparks and levels
+
+Not shown to players yet. `sparks.js` holds the rules, and the server keeps the
+numbers of verified players.
+
+- A sync gives one Spark for each new public commit, up to 10 a day, for at most
+  30 days at once. Unused ones add up. What is over the limit is lost. Commits
+  from before the first sync do not count, and that sync gives 10 Sparks.
+- Everyone also gets 3 free Sparks a day, which are spent first and do not add up.
+- Only spent Sparks raise the level. Reaching a level takes (level² − 1) ÷ 13
+  Sparks in total, rounded up, and there is no last level.
+- `GET /api/pinmon` returns them as `sparks`, or null for nicknames.
+- `POST /api/sparks/spend?game=…&receipt=…` spends one, with a same-origin
+  verified session and its profile in `X-Pingit-Profile`. The game makes a new
+  random receipt for each spend and repeats it when it retries, so a Spark is
+  never spent twice. It answers 402 when there are none left.
+
+Run `node --test sparks.test.mjs`.
 
 ## Pinmon API
 

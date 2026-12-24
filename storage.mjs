@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { stages } from "./evolution/progression.mjs";
 import { pinmonGenes } from "./pinmon-core/index.mjs";
+import sparks from "./sparks.js";
 
 function transaction(db, write) {
   db.exec("BEGIN IMMEDIATE");
@@ -118,6 +119,62 @@ function learnElements(db, profile, { languages, created }) {
       JSON.stringify(learned),
       profile,
     );
+}
+
+const sparkFields = Object.keys(sparks.start());
+function sparkState(db, profile) {
+  return (
+    db
+      .prepare(`SELECT ${sparkFields} FROM sparks WHERE profile=?`)
+      .get(profile) ?? sparks.start()
+  );
+}
+const keepSparks = (db, profile, state) =>
+  db
+    .prepare(
+      `INSERT OR REPLACE INTO sparks(profile,${sparkFields}) VALUES(?${",?".repeat(sparkFields.length)})`,
+    )
+    .run(profile, ...sparkFields.map((field) => state[field]));
+export const readSparks = (db, profile, now = Date.now()) =>
+  sparks.view(sparkState(db, profile), sparks.day(now));
+function earnSparks(db, profile, { publicCommits }, synced) {
+  if (!profile.startsWith("github:") || publicCommits === undefined) return;
+  const state = sparkState(db, profile);
+  keepSparks(
+    db,
+    profile,
+    sparks.earn(state, publicCommits, sparks.day(synced)),
+  );
+}
+// Spends one Spark in a game. The game makes a new receipt for each spend and
+// repeats it when it retries, so a lost answer never costs a second Spark.
+// Returns null when there is no Spark left.
+export function spendSpark(db, profile, game, receipt, now = Date.now()) {
+  let result = null;
+  transaction(db, () => {
+    const find = db.prepare(
+      "SELECT spent FROM spark_spends WHERE profile=? AND receipt=?",
+    );
+    let spend = find.get(profile, receipt);
+    if (!spend) {
+      const state = sparks.spend(sparkState(db, profile), sparks.day(now));
+      if (!state) return;
+      keepSparks(db, profile, state);
+      db.prepare("INSERT INTO spark_spends VALUES(?,?,?,?,?)").run(
+        profile,
+        receipt,
+        game,
+        now,
+        state.spent,
+      );
+      spend = state;
+    }
+    result = {
+      ...readSparks(db, profile, now),
+      gained: sparks.level(spend.spent) - sparks.level(spend.spent - 1),
+    };
+  });
+  return result;
 }
 
 // A nickname session lasts 30 days. Keep its data 30 more after that.
@@ -272,6 +329,26 @@ const migrations = [
     db.exec(`ALTER TABLE origins DROP COLUMN first_login;
  ALTER TABLE origins DROP COLUMN seed;
  ALTER TABLE origins ADD COLUMN created INTEGER;`),
+  // Sparks and levels. The next sync counts the commits a player already has.
+  (db) =>
+    db.exec(`CREATE TABLE sparks(
+      profile TEXT PRIMARY KEY REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      commits INTEGER,
+      day INTEGER NOT NULL,
+      used INTEGER NOT NULL,
+      balance INTEGER NOT NULL CHECK(balance>=0),
+      freeDay INTEGER NOT NULL,
+      freeUsed INTEGER NOT NULL,
+      spent INTEGER NOT NULL CHECK(spent>=0)
+    ) STRICT;
+    CREATE TABLE spark_spends(
+      profile TEXT NOT NULL REFERENCES profiles(id) CHECK(profile LIKE 'github:%'),
+      receipt TEXT NOT NULL,
+      game TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      spent INTEGER NOT NULL,
+      PRIMARY KEY(profile,receipt)
+    ) STRICT;`),
 ];
 
 export function retainNickname(db, profile, now = Date.now()) {
@@ -381,6 +458,8 @@ function erase(db, profile) {
     "nickname_expiry",
     "repository_languages",
     "saves",
+    "sparks",
+    "spark_spends",
   ])
     db.prepare("DELETE FROM " + table + " WHERE profile=?").run(profile);
   db.prepare("DELETE FROM profiles WHERE id=?").run(profile);
@@ -480,6 +559,7 @@ export function saveSnapshot(db, profile, snapshot, synced) {
     award(db, profile, snapshot.total, synced);
     awardBadges(db, profile, snapshot, synced);
     learnElements(db, profile, snapshot);
+    earnSparks(db, profile, snapshot, synced);
     db.prepare(
       "UPDATE evolution_cache SET due=NULL,attempts=0,failure=NULL WHERE profile=?",
     ).run(profile);

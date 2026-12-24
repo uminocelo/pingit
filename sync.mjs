@@ -4,6 +4,7 @@ import {
   languageCache,
   migrate,
   readOrigin,
+  readSparks,
   saveSnapshot,
 } from "./storage.mjs";
 import { evaluate } from "./public-data.mjs";
@@ -98,6 +99,7 @@ export function createSync(db, client, now = Date.now) {
         ...origin,
         polyglot: unlocks.some(({ reward }) => reward === "languages-10"),
       },
+      sparks: verified ? readSparks(db, profile, now()) : null,
       thresholds: stages.map(([, minimum]) => minimum),
       earned,
       comparison: verified ? (data?.comparison ?? null) : null,
